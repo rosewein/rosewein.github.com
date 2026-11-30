@@ -114,6 +114,10 @@ data = {
 data["stationLand"] = json.load(open(F("station_land.json"))) if os.path.exists(F("station_land.json")) else None
 # 그린벨트(개발제한구역) 지금 경계: greenbelt_layer.py가 V-World 용도지역지구정보에서 서울만 잘라 만든 것
 data["greenbelt"] = json.load(open(F("greenbelt.json"))) if os.path.exists(F("greenbelt.json")) else None
+# 행정동 경계(1975–, population 갈래 시안): admdong.py가 vuski/admdongkor에서 서울만 뽑아 만든 것. 파일이 없으면 칩이 나타나지 않음
+data["adm"] = json.load(open(F("admdong.json"))) if os.path.exists(F("admdong.json")) else None
+# 인구·가구 5년 변화(시안): 행정동 경계의 도형 번호를 쓰므로 행정동 경계가 있을 때만(src/population.py가 만듦)
+data["pop"] = json.load(open(F("population.json"))) if data["adm"] and os.path.exists(F("population.json")) else None
 # 땅값 설명문은 자료가 있을 때만 「이 지도를 읽는 법」에 넣는다(출처 문단 앞 + 출처 한 줄)
 if data["land"] and os.path.exists(F("method_land.html")):
     SRC_AT = "연계 좌표정보」(2019년 6월 20일)."   # 출처 문단에서 버스 자료 다음, 나무위키 연혁 앞
@@ -359,6 +363,23 @@ if os.path.exists(F("layer_events.json")):
             " 큰 도로는 고가도로 네 곳의 개통·철거와 고속도로·도시고속도로의 첫 개통, 토지구획정리는 1937·1966·1971년의 큰 고시, 그린벨트는 1971년 첫 지정입니다."
             " 근거는 각 레이어 설명과 같습니다. 큰 도로 개통일 가운데 검색 결과 요약으로만 확인한 것은 「확인 덜 됨」으로 적었고,"
             " 내부순환도로 서쪽 구간과 북부간선도로는 개통일을 찾지 못해 자동차전용도로 지정 공고일을 적었습니다.</p>" + SRC_PAR, 1)
+if data["adm"]:   # 출처 문단: 법정동 경계 바로 뒤에 한 문장(admdongkor가 요구하는 SGIS 출처 표시를 함께 적음)
+    ADM_AT = "법정동 경계는 서울시 열린데이터광장 2015년 자료(southkorea/seoul-maps)."
+    assert data["methodHtml"].count(ADM_AT) == 1, "method.html 법정동 출처 문장이 바뀜 — build.py의 ADM_AT을 고칠 것"
+    a = data["adm"]
+    data["methodHtml"] = data["methodHtml"].replace(ADM_AT, ADM_AT + f' 행정동 경계({a["from"]}년부터)는 통계청 통계지리정보서비스(SGIS)가 공공누리 제1유형으로 개방한 행정동 경계를'
+        f' <a href="{a["url"]}" target="_blank" rel="noopener">vuski/admdongkor</a>가 연도별로 가공한 것(CC BY 4.0, {a["asof"]} 판)에서 서울만 뽑아 단순화했습니다.', 1)
+    if data["pop"] and os.path.exists(F("method_population.html")):   # 설명문은 출처 문단 앞, 출처는 행정동 경계 문장 뒤
+        P = data["pop"]
+        pop_src = (f' 인구·가구는 국가데이터처(옛 통계청) 「인구총조사」를 <a href="{P["url"]}" target="_blank" rel="noopener">국가통계포털(KOSIS)</a>에서 받은 것입니다'
+                   f'(「서울특별시 총조사인구 총괄(읍면동/성/연령별)」 1975–2010년, 「가구형태별 가구 및 가구원-읍면동」 2005·2010년, 「인구, 가구 및 주택 – 읍면동(연도 끝자리 0, 5), 시군구(그 외 연도)」 2015–2025년, {P["got"]} 내려받음).'
+                   ' KOSIS 통계정보는 출처를 밝히면 자유롭게 쓸 수 있습니다.')
+        mh = data["methodHtml"]
+        at = mh.index("vuski/admdongkor</a>가 연도별로 가공한 것")
+        at = mh.index("단순화했습니다.", at) + len("단순화했습니다.")
+        mh = mh[:at] + pop_src + mh[at:]
+        assert mh.count('<p class="small">출처:') == 1
+        data["methodHtml"] = mh.replace('<p class="small">출처:', open(F("method_population.html")).read() + '<p class="small">출처:', 1)
 # 지도 버전: 레이어가 늘면 소수점을 올리고(v1.2 → v1.3), 화면·기술만 고치면 셋째 자리를 올린다(v1.3 → v1.3.1). README 「변경 기록」과 git 태그(seoul-layer-map-vX.Y)도 같이 적는다
 data["version"] = {"v": "2.0", "date": "2026-11-27"}
 
