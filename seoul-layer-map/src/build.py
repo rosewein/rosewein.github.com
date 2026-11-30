@@ -381,7 +381,7 @@ if data["adm"]:   # 출처 문단: 법정동 경계 바로 뒤에 한 문장(adm
         assert mh.count('<p class="small">출처:') == 1
         data["methodHtml"] = mh.replace('<p class="small">출처:', open(F("method_population.html")).read() + '<p class="small">출처:', 1)
 # 지도 버전: 레이어가 늘면 소수점을 올리고(v1.2 → v1.3), 화면·기술만 고치면 셋째 자리를 올린다(v1.3 → v1.3.1). README 「변경 기록」과 git 태그(seoul-layer-map-vX.Y)도 같이 적는다
-data["version"] = {"v": "2.0", "date": "2026-11-27"}
+data["version"] = {"v": "2.1", "date": "2026-11-30"}
 
 # 지도에서 읽지 않는 필드는 index.html에 넣기 직전에 덜어 낸다(data/*.json 원본은 그대로 둔다).
 # 근거 문장·운수회사·승하차 인원처럼 나중에 분석이나 정보창에 쓸 수 있는 기록이라 원본에서는 지우지 않는다.
