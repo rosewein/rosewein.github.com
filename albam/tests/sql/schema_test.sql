@@ -765,4 +765,52 @@ begin
 end $$;
 reset role;
 
+-- ── 023: 워치에서 수유·기저귀 넣기 ─────────────
+select public.care_watch_key_new('시험 워치 2') as watch_key2 \gset
+select set_config('test.watch_key2', :'watch_key2', false) \g /dev/null
+-- 앞 시험의 기록이 2분 안에 걸리지 않게 옮긴다
+update public.care_events set occurred_at = occurred_at - interval '1 day', ended_at = ended_at - interval '1 day'
+ where kind in ('feed', 'diaper') and occurred_at > now() - interval '10 minutes';
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare
+  k text := current_setting('test.watch_key2');
+  r jsonb;
+  failed boolean := false;
+begin
+  r := public.care_watch_record('wrong', 'diaper', 'pee');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch record: wrong key is denied');
+  r := public.care_watch_record(k, 'diaper', 'both');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '기저귀 소변+대변 __:__', 'watch record: diaper saved');
+  r := public.care_watch_record(k, 'diaper', 'pee');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' like '방금 넣었어요%', 'watch record: double tap is not added');
+  r := public.care_watch_record(k, 'feed', null, 180);
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '수유 180ml __:__', 'watch record: feed saved with amount');
+  begin perform public.care_watch_record(k, 'diaper', 'wet'); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: rejects unknown diaper type');
+  failed := false;
+  begin perform public.care_watch_record(k, 'feed', null, 900); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: rejects bad amount');
+  failed := false;
+  begin perform public.care_watch_record(k, 'bath'); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: only feed and diaper');
+end $$;
+reset role;
+update public.care_events set occurred_at = occurred_at - interval '3 minutes' where source = 'watch' and kind = 'feed';
+set role anon;
+do $$
+declare r jsonb;
+begin
+  r := public.care_watch_record(current_setting('test.watch_key2'), 'feed');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '수유 180ml __:__', 'watch record: feed without amount uses the last amount');
+end $$;
+reset role;
+do $$
+begin
+  perform pg_temp.check((select count(*) from public.care_events where source = 'watch' and kind = 'diaper' and detail ->> 'type' = 'both') = 1
+                        and (select count(*) from public.care_events where source = 'watch' and kind = 'feed' and amount_ml = 180 and ended_at is null) = 2,
+                        'watch record: rows as expected');
+end $$;
+
 \echo 'ALL SQL TESTS PASSED'

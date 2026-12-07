@@ -164,6 +164,7 @@ albam/
 │  ├─ 020_checkups.sql      기록 종류 영유아검진(checkup), care_vaccines() 에 받은 검진
 │  ├─ 021_device_log.sql    보드(펌웨어) 상태 기록 care_device_log
 │  ├─ 022_watch_sleep.sql   워치에서 잠 넣기 care_watch_sleep()(워치 열쇠, 로그인 없이). 설정은 docs/WATCH.md
+│  ├─ 023_watch_record.sql  워치에서 수유·기저귀 넣기 care_watch_record()(022 의 열쇠)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -288,6 +289,9 @@ flowchart TD
 
 **`care_watch_sleep(p_key text, p_action text) → jsonb`** (022): 애플워치 단축어가 **로그인 없이** 부른다([WATCH.md](WATCH.md)). `p_key`는 워치 열쇠(`care_watch_keys`에 sha256만 둠, `care_watch_key_new()`로 SQL Editor에서 만듦), `p_action`은 `sleep`/`wake`/`toggle`.
 결과 `{"status":"saved"|"already"|"denied","message":"잠들었어요 21:32"}`. 시각은 서버의 지금, `source = watch`. 이미 자는 중이면 또 넣지 않는다(`already`). 열쇠로는 이 함수만 된다.
+
+**`care_watch_record(p_key text, p_kind text, p_type text, p_ml int) → jsonb`** (023): 같은 워치 열쇠로 수유(`feed`, `p_ml` 10~500, 비우면 지난번 양)·기저귀(`diaper`, `p_type` = `pee`/`poo`/`both`)를 지금 시각으로 넣는다.
+결과는 022 와 같은 꼴. 2분 안에 같은 종류가 있으면 넣지 않는다(`already`, "방금 넣었어요").
 
 **`care_update_event(p jsonb) → jsonb`** (006): 기록 고치기.
 
