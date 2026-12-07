@@ -90,6 +90,7 @@ export const DEFAULT_RECORD_TYPES = [
   { key: 'feed', label: '수유', shape: 'instant', unit: 'ml', in_more: false },
   { key: 'diaper', label: '기저귀', shape: 'instant', in_more: false },
   { key: 'sleep', label: '잠', shape: 'range', in_more: false },
+  { key: 'solid', label: '이유식', shape: 'number', unit: 'ml', step: 10, min: 0, max: 500, default: 30, in_more: true },
   { key: 'walk', label: '산책', shape: 'range', in_more: true },
   { key: 'bath', label: '목욕', shape: 'range', in_more: true },
   { key: 'temperature', label: '체온', shape: 'number', unit: '°C', step: 0.1, min: 34, max: 42, default: 36.8, in_more: true },
