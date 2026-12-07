@@ -162,6 +162,8 @@ albam/
 │  ├─ 018_record_type_settings.sql  더 넣기 버튼 보임·순서, 일정 목록 care_appointments()(개인 폰 화면의 설정 쪽)
 │  ├─ 019_vaccines.sql      맞은 예방접종 모아 읽기 care_vaccines()(예방접종 일정표)
 │  ├─ 020_checkups.sql      기록 종류 영유아검진(checkup), care_vaccines() 에 받은 검진
+│  ├─ 021_device_log.sql    보드(펌웨어) 상태 기록 care_device_log
+│  ├─ 022_watch_sleep.sql   워치에서 잠 넣기 care_watch_sleep()(워치 열쇠, 로그인 없이). 설정은 docs/WATCH.md
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -197,7 +199,7 @@ albam/
 | amount_ml | int, null | 수유량. 0~1000 |
 | detail | jsonb | 종류별 세부. 기저귀는 `{"type": "pee"\|"poo"\|"both"}` |
 | chore_id | uuid, null | `care_chores` 참조 (2단계) |
-| source | text | `living_room_touch`, `living_room_voice`, `phone`, `import` |
+| source | text | `living_room_touch`, `living_room_voice`, `phone`, `import`, `watch`(022) |
 | recorded_by | uuid, null | 넣은 사람(`auth.uid()`). 화면에는 띄우지 않는다 |
 | voice_text | text, null | 음성 원문 |
 | deleted_at | timestamptz, null | 취소 표시 |
@@ -283,6 +285,9 @@ flowchart TD
 
 **`care_set_sleep_end(p_id uuid, p_ended_at timestamptz) → jsonb`** (004): 자는 중인 잠(끝 없이 넣은 잠)에 끝을 넣는다. `null`이면 끝을 지워 다시 자는 중으로(깼어요를 잘못 눌렀을 때).
 결과 `{"status":"saved","id":…,"ended_at":…}` / `not_found`. 끝이 시작보다 앞이거나 5분 넘는 미래면 오류 `22023`. 요약의 `last_sleep.ended_at`이 `null`이면 화면은 "자는 중"으로 그린다.
+
+**`care_watch_sleep(p_key text, p_action text) → jsonb`** (022): 애플워치 단축어가 **로그인 없이** 부른다([WATCH.md](WATCH.md)). `p_key`는 워치 열쇠(`care_watch_keys`에 sha256만 둠, `care_watch_key_new()`로 SQL Editor에서 만듦), `p_action`은 `sleep`/`wake`/`toggle`.
+결과 `{"status":"saved"|"already"|"denied","message":"잠들었어요 21:32"}`. 시각은 서버의 지금, `source = watch`. 이미 자는 중이면 또 넣지 않는다(`already`). 열쇠로는 이 함수만 된다.
 
 **`care_update_event(p jsonb) → jsonb`** (006): 기록 고치기.
 

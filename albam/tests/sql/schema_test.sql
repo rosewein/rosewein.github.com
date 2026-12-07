@@ -690,4 +690,79 @@ begin
 end $$;
 reset role;
 
+-- ── 022: 워치에서 잠 넣기 ─────────────
+-- 앞 시험이 남긴 자는 중인 잠을 끝낸다
+update public.care_events set ended_at = occurred_at + interval '1 minute' where kind = 'sleep' and ended_at is null and deleted_at is null;
+select public.care_watch_key_new('시험 워치') as watch_key \gset
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$ begin
+  perform public.care_watch_key_new('몰래');
+  raise exception 'FAIL: family makes watch key';
+exception when insufficient_privilege then raise notice 'ok - watch key is made only in the SQL editor';
+end $$;
+do $$ begin
+  perform 1 from public.care_watch_keys;
+  raise exception 'FAIL: family reads watch keys';
+exception when insufficient_privilege then raise notice 'ok - watch keys cannot be read from the app';
+end $$;
+reset role;
+select set_config('test.watch_key', :'watch_key', false) \g /dev/null
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare
+  k text := current_setting('test.watch_key');
+  r jsonb;
+  failed boolean := false;
+begin
+  r := public.care_watch_sleep('wrong-key', 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch: wrong key is denied');
+  r := public.care_watch_sleep(null, 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch: empty key is denied');
+  r := public.care_watch_sleep(k, 'wake');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' = '자는 중이 아니에요', 'watch: wake while awake does nothing');
+  r := public.care_watch_sleep(k);
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '잠들었어요 __:__', 'watch: sleep saved with a message');
+  r := public.care_watch_sleep(k, 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' like '이미 자는 중%', 'watch: second sleep does not add another');
+  r := public.care_watch_sleep(k, 'toggle');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '깼어요 __:__ · 잠 0분', 'watch: toggle while asleep wakes');
+  r := public.care_watch_sleep(k, 'toggle');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '잠들었어요%', 'watch: toggle while awake sleeps');
+  begin
+    perform public.care_watch_sleep(k, 'feed');
+  exception when others then failed := true;
+  end;
+  perform pg_temp.check(failed, 'watch: only sleep actions');
+end $$;
+reset role;
+do $$
+begin
+  perform pg_temp.check((select count(*) from public.care_events where source = 'watch') = 2
+                        and (select count(*) from public.care_events where source = 'watch' and ended_at is null) = 1,
+                        'watch: two sleeps, one still open');
+  perform pg_temp.check((select last_used_at is not null from public.care_watch_keys where name = '시험 워치'), 'watch: key use is stamped');
+end $$;
+-- (한 트랜잭션 안이라 두 잠의 시각이 같다. 끝난 잠을 앞으로 옮긴다)
+update public.care_events set occurred_at = occurred_at - interval '1 hour', ended_at = ended_at - interval '30 minutes' where source = 'watch' and ended_at is not null;
+-- 가족 화면의 요약에 자는 중으로 보인다
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare s jsonb := public.care_summary();
+begin
+  perform pg_temp.check(s -> 'last_sleep' ->> 'ended_at' is null and s -> 'last_sleep' ->> 'id' is not null, 'watch: summary shows sleeping');
+end $$;
+reset role;
+-- 없앤 열쇠는 못 쓴다
+update public.care_watch_keys set revoked_at = now() where name = '시험 워치';
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+begin
+  perform pg_temp.check(public.care_watch_sleep(current_setting('test.watch_key'), 'wake') ->> 'status' = 'denied', 'watch: revoked key is denied');
+end $$;
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'
