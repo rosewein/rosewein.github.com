@@ -82,6 +82,7 @@ test('기록 쪽: 한 줄 글과 그날 합계', async () => {
   assert.deepEqual(describeRow({ kind: 'bath', at: iso(at(19, 0)), ended_at: iso(at(19, 10)), detail: { memo: '보습로션' } }, new Date(2026, 10, 14)), { time: '19:00~19:10', kind: '목욕', text: '10분 · 보습로션' });
   const nap = { kind: 'sleep', at: iso(at(9, 0)), ended_at: iso(at(10, 40)), detail: {} };
   assert.equal(daySummary([night, feed, nap, { kind: 'diaper', type: 'poo' }, { kind: 'diaper', type: 'pee' }], from, to, now), '수유 1회 200ml · 기저귀 2회(대변 1) · 잠 8시간 10분');
+  assert.equal(daySummary([feed, { kind: 'solid', value: 60 }, { kind: 'solid', value: 40 }, { kind: 'diaper', type: 'pee' }], from, to, now), '수유 1회 200ml · 이유식 2회 100ml · 기저귀 1회');
   assert.equal(daySummary([], from, to, now), '');
   assert.equal(addDays('2026-11-01', -1), '2026-10-31');
   assert.equal(dayKey(at(9, 0)), '2026-11-14');

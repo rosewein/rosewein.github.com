@@ -60,6 +60,9 @@ export function daySummary(events, from, to, now) {
   }, 0);
   const parts = [];
   if (feeds.length) parts.push(`수유 ${feeds.length}회 ${feeds.reduce((s, e) => s + (e.ml || 0), 0)}ml`);
+  // 이유식은 수유와 따로 센다(양은 숫자 기록 칸 value)
+  const solids = events.filter((e) => e.kind === 'solid');
+  if (solids.length) parts.push(`이유식 ${solids.length}회 ${solids.reduce((s, e) => s + (Number(e.value) || 0), 0)}ml`);
   if (diapers.length) parts.push(`기저귀 ${diapers.length}회${poo ? `(대변 ${poo})` : ''}`);
   if (sleepMs >= 60000) parts.push(`잠 ${formatDuration(sleepMs)}`);
   return parts.join(' · ');
