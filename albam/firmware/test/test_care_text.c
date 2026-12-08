@@ -184,18 +184,18 @@ int main(void)
     a = (care_action_t){ .kind = ACT_SOLID, .ml = 40 }; care_describe_action(&a, text, sizeof(text)); same(text, "이유식 40ml");
     care_solid_t solid = { .ml = -1 };
     care_card_t card;
-    care_solid_card(&solid, n7, &card); same(card.title, "이유식"); same(card.detail, "기록 없음"); assert(!card.ago.has);
+    care_solid_card(&solid, n7, &card); same(card.title, "이유식 · 오늘"); same(card.detail, "기록 없음");
     care_solid_total(&solid, text, sizeof(text)); same(text, "");
     care_event_t old = { .at = at(6, 18, 0), .ml = -1, .has_value = true, .value = 30 };
     snprintf(old.kind, sizeof(old.kind), "solid");
     care_solid_add(&solid, &old, n7);                       /* 어제 저녁 것만 있을 때 */
-    care_solid_card(&solid, n7, &card); same(card.detail, "어제 18:00 · 30ml"); assert(card.ago.hours == 20 && solid.count == 0);
+    care_solid_card(&solid, n7, &card); same(card.detail, "어제 18:00 · 30ml"); assert(solid.count == 0);
     care_solid_add(&solid, &ev, n7);
     care_event_t feed = { .at = at(7, 13, 0), .ml = 200 };
     snprintf(feed.kind, sizeof(feed.kind), "feed");
     care_solid_add(&solid, &feed, n7);                      /* 수유는 세지 않는다 */
     care_solid_add(&solid, &old, n7);                       /* 앞선 기록이 뒤에 와도 마지막은 그대로 */
-    care_solid_card(&solid, n7, &card); same(card.detail, "11:25 · 60ml"); assert(card.ago.hours == 2 && card.ago.minutes == 35);
+    care_solid_card(&solid, n7, &card); same(card.detail, "60ml · 마지막 11:25"); assert(solid.count == 1 && solid.total == 60);
     care_solid_total(&solid, text, sizeof(text)); same(text, "이유식 1회 · 60ml");
     int quick[CARE_SOLID_AMOUNTS];
     care_solid_amounts(0, quick); assert(quick[0] == 10 && quick[4] == 50);

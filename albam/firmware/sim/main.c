@@ -353,7 +353,7 @@ int main(int argc, char **argv)
     s_generation++;
     run(1200);
     snprintf(name, sizeof(name), "%s/19-solid-empty", out); save(name);
-    s_solid = (care_solid_t){ .at = AGO(755), .ml = 60, .count = 2, .total = 100 };
+    s_solid = (care_solid_t){ .at = AGO(95), .ml = 60, .count = 2, .total = 100 };
     s_summary.sleep = (typeof(s_summary.sleep)){ .at = AGO(80) };
     s_summary.feed = (typeof(s_summary.feed)){ .at = AGO(12), .ml = 230, .feeding = true };
     s_generation++;

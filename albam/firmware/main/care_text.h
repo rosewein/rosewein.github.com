@@ -127,7 +127,7 @@ typedef struct {
 
 /* 기록 하나를 본다. 이유식이면 out 에 더한다(시각 순서와 상관없이 가장 늦은 것이 마지막) */
 void care_solid_add(care_solid_t *out, const care_event_t *event, time_t now);
-/* 대시보드의 이유식 칸: "이유식" / 지난 시간 / "11:25 · 60ml" */
+/* 대시보드의 이유식 칸: "이유식 · 오늘" / (화면이 "2회"를 크게) / "100ml · 마지막 11:25". 오늘 없으면 "어제 18:00 · 30ml" */
 void care_solid_card(const care_solid_t *solid, time_t now, care_card_t *card);
 /* "이유식 2회 · 120ml". 오늘 없으면 빈 글 */
 void care_solid_total(const care_solid_t *solid, char *out, size_t len);

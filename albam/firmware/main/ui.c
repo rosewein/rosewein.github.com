@@ -231,6 +231,26 @@ static lv_obj_t *sheet(lv_obj_t *screen, lv_obj_t **cover, int w, int h, const c
 
 /* ---- 대시보드 ---- */
 
+/* 이유식 칸은 지난 시간 대신 오늘 횟수를 크게: "2회" */
+static void count_line_set(ago_line_t *line, int count)
+{
+    char key[96], number[12];
+    snprintf(key, sizeof(key), "count|%d", count);
+    if (strcmp(key, line->key) == 0) {
+        return;
+    }
+    snprintf(line->key, sizeof(line->key), "%s", key);
+    snprintf(number, sizeof(number), "%d", count);
+    lv_span_set_text(line->prefix, "");
+    lv_span_set_text(line->num[0], number);
+    lv_span_set_text(line->unit[0], "회");
+    lv_span_set_text(line->num[1], "");
+    lv_span_set_text(line->unit[1], "");
+    lv_style_set_text_color(lv_span_get_style(line->num[0]), lv_color_hex(C_STRONG));
+    lv_style_set_text_color(lv_span_get_style(line->unit[0]), lv_color_hex(C_TEXT));
+    lv_spangroup_refresh(line->group);
+}
+
 static void card_create(card_t *card, lv_obj_t *parent, lv_event_cb_t on_click)
 {
     card->box = panel(parent, 0, 424, 400, 276);   /* 자리와 너비는 layout_cards 가 잡는다 */
@@ -805,7 +825,9 @@ static void update_home(const net_status_t *net, care_state_t care)
         care_card_t solid;
         care_copy_solid(&s_solid);
         care_solid_card(&s_solid, time(NULL), &solid);
-        card_set(&s_solid_card, &solid);
+        set_text(s_solid_card.title, solid.title);
+        set_text(s_solid_card.detail, solid.detail);
+        count_line_set(&s_solid_card.ago, s_solid.count);
     }
     s_mood = v.mood;
 

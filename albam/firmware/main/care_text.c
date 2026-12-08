@@ -330,16 +330,18 @@ void care_solid_add(care_solid_t *out, const care_event_t *e, time_t now)
 void care_solid_card(const care_solid_t *solid, time_t now, care_card_t *card)
 {
     memset(card, 0, sizeof(*card));
-    snprintf(card->title, sizeof(card->title), "이유식");
-    card->ago = care_ago(solid->at, now);
+    /* 이유식은 지난 시간이 아니라 오늘 몇 번 먹었는지를 크게 보인다(화면이 solid->count 를 쓴다) */
+    snprintf(card->title, sizeof(card->title), "이유식 · 오늘");
     if (!solid->at) {
         snprintf(card->detail, sizeof(card->detail), "기록 없음");
         return;
     }
     char clock[24];
     care_clock_on(solid->at, now, false, clock, sizeof(clock));
-    if (solid->ml >= 0) {
-        snprintf(card->detail, sizeof(card->detail), "%s · %dml", clock, solid->ml);
+    if (solid->count > 0) {
+        snprintf(card->detail, sizeof(card->detail), "%dml · 마지막 %s", solid->total, clock);   /* 오늘 모두 · 마지막 시각 */
+    } else if (solid->ml >= 0) {
+        snprintf(card->detail, sizeof(card->detail), "%s · %dml", clock, solid->ml);            /* 오늘은 아직: 어제 것 */
     } else {
         snprintf(card->detail, sizeof(card->detail), "%s", clock);
     }
