@@ -167,7 +167,9 @@ albam/
 │  ├─ 022_watch_sleep.sql   워치에서 잠 넣기 care_watch_sleep()(워치 열쇠, 로그인 없이). 설정은 docs/WATCH.md
 │  ├─ 023_watch_record.sql  워치에서 수유·기저귀 넣기 care_watch_record()(022 의 열쇠)
 │  ├─ 024_push.sql          새 기록 알림: 구독 표, care_events 트리거, care_push_*(). 설명은 docs/PUSH.md
+│  ├─ 025_watch_menu.sql    워치 메뉴를 서버가 내려준다 care_watch_menu() · care_watch_do()
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
+│  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -295,6 +297,8 @@ flowchart TD
 
 **`care_watch_record(p_key text, p_kind text, p_type text, p_ml int) → jsonb`** (023): 같은 워치 열쇠로 수유(`feed`, `p_ml` 10~500, 비우면 지난번 양)·기저귀(`diaper`, `p_type` = `pee`/`poo`/`both`)를 지금 시각으로 넣는다.
 결과는 022 와 같은 꼴. 2분 안에 같은 종류가 있으면 넣지 않는다(`already`, "방금 넣었어요").
+
+**`care_watch_menu(p_key) → jsonb`**, **`care_watch_do(p_key, p_do) → jsonb`** (025): 워치 단축어 하나가 쓰는 목록(`{"items":[{label, code}]}`)과 고른 것 넣기(`p_do` 는 code 나 label). Edge Function `care-watch` 가 감싸서 목록은 글자 배열로, 결과는 글자 그대로 돌려준다.
 
 **새 기록 알림** (024, [PUSH.md](PUSH.md)): 화면은 `care_push_public_key()`(서버 공개 열쇠), `care_push_subscribe(p)`(`{endpoint, p256dh, auth, label}`, 같은 주소면 고침), `care_push_unsubscribe(p_endpoint)`, `care_push_test(p_endpoint)`(이 기기로 시험 알림)를 부른다. 가족만.
 Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·구독·열쇠), `care_push_set_keys()`, `care_push_done()`을 부른다. 로그인 없이 부르고 `p_secret` 이 맞아야 한다.
