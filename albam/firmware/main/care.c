@@ -65,6 +65,12 @@ static volatile bool s_want_timeline;
 static care_event_t s_events[CARE_MAX_EVENTS];
 static int s_event_count;
 static uint32_t s_events_generation;
+/* 이유식 칸을 켜 두면(설정) 목록 화면이 아니어도 1분마다 목록을 읽어 마지막 이유식을 뽑는다 */
+#define SOLID_SECONDS 60
+static volatile bool s_want_solid;
+static care_solid_t s_solid = { .ml = -1 };
+static volatile bool s_solid_now;     /* 다음 차례에 기다리지 않고 읽는다 */
+static int64_t s_timeline_at = -SOLID_SECONDS;   /* care 태스크만 만진다 */
 
 /* 화면이 넣어 둔 기록 요청과 그 결과 */
 static bool s_want_action;
@@ -384,13 +390,14 @@ static int fetch_summary(void)
     return result;
 }
 
-/* care_timeline(1) 의 답에서 오늘 기록만 꺼낸다(시각 순으로 온다). 많으면 나중 것을 남긴다 */
+/* care_timeline(2) 의 답에서 오늘 기록만 꺼낸다(시각 순으로 온다). 많으면 나중 것을 남긴다.
+ * 어제 것까지 받는 까닭: 아침에 이유식 칸이 어제 저녁 이유식을 보여 줄 수 있게 */
 static int fetch_timeline(void)
 {
     static care_event_t fresh[CARE_MAX_EVENTS];
     static const char *const NOTES[] = { "medicine", "what", "hospital", "reason", "memo" };
     char *response;
-    int result = post("/rest/v1/rpc/care_timeline", "{\"p_days\":1}", true, &response);
+    int result = post("/rest/v1/rpc/care_timeline", "{\"p_days\":2}", true, &response);
     if (result != RESULT_OK) {
         return result;
     }
@@ -398,9 +405,17 @@ static int fetch_timeline(void)
     free(response);
     time_t now = time(NULL);
     int count = 0;
+    care_solid_t solid = { .ml = -1 };
     const cJSON *item;
     cJSON_ArrayForEach(item, json) {
         time_t at = time_of(item, "at");
+        const cJSON *kind = cJSON_GetObjectItem(item, "kind");
+        if (cJSON_IsString(kind) && !strcmp(kind->valuestring, "solid")) {
+            const cJSON *amount = cJSON_GetObjectItem(item, "value");
+            care_event_t one = { .at = at, .has_value = cJSON_IsNumber(amount), .value = cJSON_IsNumber(amount) ? amount->valuedouble : 0 };
+            strlcpy(one.kind, "solid", sizeof(one.kind));
+            care_solid_add(&solid, &one, now);
+        }
         if (!care_is_today(at, now)) {
             continue;
         }
@@ -436,7 +451,10 @@ static int fetch_timeline(void)
     memcpy(s_events, fresh, sizeof(fresh[0]) * count);
     s_event_count = count;
     s_events_generation++;
+    s_solid = solid;
     xSemaphoreGive(s_lock);
+    s_timeline_at = uptime();
+    s_solid_now = false;
     return RESULT_OK;
 }
 
@@ -549,6 +567,9 @@ static void do_action(care_action_result_t *result)
         if (a->of == ACT_FEED && a->ml > 0) {
             cJSON_AddNumberToObject(p, "amount_ml", a->ml);
         }
+        if (a->of == ACT_SOLID && a->ml > 0) {
+            cJSON_AddNumberToObject(p, "value_num", a->ml);
+        }
         if (a->of == ACT_DIAPER && a->diaper != DIAPER_NONE) {
             cJSON_AddStringToObject(cJSON_AddObjectToObject(p, "detail"), "type", DIAPER[a->diaper]);
         }
@@ -577,7 +598,7 @@ static void do_action(care_action_result_t *result)
         root = cJSON_CreateObject();
         cJSON *p = cJSON_AddObjectToObject(root, "p");
         cJSON_AddStringToObject(p, "id", a->id);
-        cJSON_AddStringToObject(p, "kind", what == ACT_DIAPER ? "diaper" : what == ACT_SLEEP_START ? "sleep" : "feed");
+        cJSON_AddStringToObject(p, "kind", what == ACT_DIAPER ? "diaper" : what == ACT_SLEEP_START ? "sleep" : what == ACT_SOLID ? "solid" : "feed");
         cJSON_AddStringToObject(p, "occurred_at", when);
         cJSON_AddStringToObject(p, "source", "living_room_touch");
         cJSON *detail = cJSON_AddObjectToObject(p, "detail");
@@ -588,6 +609,9 @@ static void do_action(care_action_result_t *result)
         }
         if (what == ACT_FEED || what == ACT_FEED_START) {
             cJSON_AddNumberToObject(p, "amount_ml", a->ml);
+        }
+        if (what == ACT_SOLID) {                                   /* 이유식 양은 숫자 기록 칸에(수유량과 섞지 않는다) */
+            cJSON_AddNumberToObject(p, "value_num", a->ml);
         }
         cJSON_AddBoolToObject(p, "force", a->force);
     }
@@ -616,9 +640,9 @@ static void do_action(care_action_result_t *result)
             const char *k = cJSON_IsString(kind) ? kind->valuestring : "";
             result->status = ACTION_CONFIRM;
             result->existing = (care_action_t){
-                .kind = !strcmp(k, "diaper") ? ACT_DIAPER : !strcmp(k, "sleep") ? ACT_SLEEP_START : ACT_FEED,
+                .kind = !strcmp(k, "diaper") ? ACT_DIAPER : !strcmp(k, "sleep") ? ACT_SLEEP_START : !strcmp(k, "solid") ? ACT_SOLID : ACT_FEED,
                 .at = time_of(existing, "at"),
-                .ml = int_of(existing, "ml", 0),
+                .ml = int_of(existing, !strcmp(k, "solid") ? "value" : "ml", 0),
                 .diaper = diaper_of(cJSON_IsString(type) ? type->valuestring : NULL),
             };
         }
@@ -728,7 +752,7 @@ static void care_task(void *arg)
         if (result == RESULT_OK) {
             report_device();    /* 요약의 성공·실패 셈에는 넣지 않는다 */
         }
-        if (result == RESULT_OK && s_want_timeline) {
+        if (result == RESULT_OK && (s_want_timeline || (s_want_solid && (want_action || s_solid_now || uptime() - s_timeline_at >= SOLID_SECONDS)))) {
             fetch_timeline();   /* 못 읽으면 앞의 목록을 그대로 둔다 */
         }
 
@@ -776,6 +800,8 @@ void care_start(void)
     s_lock = xSemaphoreCreateMutex();
     store_get("care_refresh", s_refresh, sizeof(s_refresh));
     store_get("care_email", s_email, sizeof(s_email));
+    char solid[4] = "";
+    s_want_solid = store_get("solid_card", solid, sizeof(solid)) && solid[0] == '1';
     xTaskCreate(care_task, "care", 12288, NULL, 4, &s_task);
 }
 
@@ -833,6 +859,28 @@ void care_want_timeline(bool want)
     if (want) {
         xTaskNotifyGive(s_task);   /* 바로 한 번 읽는다 */
     }
+}
+
+bool care_solid_shown(void)
+{
+    return s_want_solid;
+}
+
+void care_solid_show(bool show)
+{
+    s_want_solid = show;
+    store_set("solid_card", show ? "1" : "0");
+    if (show) {
+        s_solid_now = true;
+        xTaskNotifyGive(s_task);   /* 바로 한 번 읽는다 */
+    }
+}
+
+void care_copy_solid(care_solid_t *out)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    *out = s_solid;
+    xSemaphoreGive(s_lock);
 }
 
 int care_copy_timeline(care_event_t *out, int max, uint32_t *seen)

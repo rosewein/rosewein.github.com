@@ -229,6 +229,9 @@ void care_describe_action(const care_action_t *a, char *out, size_t len)
         care_duration((long)difftime(a->at, a->started_at), extra, sizeof(extra));
         snprintf(out, len, "잠 %s", extra);
         break;
+    case ACT_SOLID:
+        snprintf(out, len, "이유식 %dml", a->ml);
+        break;
     default:
         out[0] = '\0';
         break;
@@ -249,6 +252,7 @@ void care_describe_row(const care_event_t *e, time_t now, char *when, size_t whe
         { "weight", "체중", "kg", 2 }, { "height", "키", "cm", 1 }, { "memo", "메모", "", 0 },
         { "tummy_time", "터미타임", "", 0 }, { "play", "놀이", "", 0 }, { "hospital", "병원", "", 0 }, { "other", "기타", "", 0 },
         { "walk", "산책", "", 0 }, { "vaccine", "예방접종", "", 0 }, { "checkup", "영유아검진", "", 0 },
+        { "solid", "이유식", "ml", 0 },
     };
     char start[8], end[8], took[32], ml[16] = "";
     care_clock(e->at, start, sizeof(start));
@@ -303,6 +307,74 @@ void care_describe_row(const care_event_t *e, time_t now, char *when, size_t whe
             snprintf(what + n, what_len - n, " · %s", e->note);
         }
     }
+}
+
+/* ---- 이유식 ---- */
+
+void care_solid_add(care_solid_t *out, const care_event_t *e, time_t now)
+{
+    if (strcmp(e->kind, "solid") != 0 || !e->at) {
+        return;
+    }
+    int ml = e->has_value ? (int)(e->value + 0.5) : -1;
+    if (e->at >= out->at) {
+        out->at = e->at;
+        out->ml = ml;
+    }
+    if (care_is_today(e->at, now)) {
+        out->count++;
+        out->total += ml > 0 ? ml : 0;
+    }
+}
+
+void care_solid_card(const care_solid_t *solid, time_t now, care_card_t *card)
+{
+    memset(card, 0, sizeof(*card));
+    snprintf(card->title, sizeof(card->title), "이유식");
+    card->ago = care_ago(solid->at, now);
+    if (!solid->at) {
+        snprintf(card->detail, sizeof(card->detail), "기록 없음");
+        return;
+    }
+    char clock[24];
+    care_clock_on(solid->at, now, false, clock, sizeof(clock));
+    if (solid->ml >= 0) {
+        snprintf(card->detail, sizeof(card->detail), "%s · %dml", clock, solid->ml);
+    } else {
+        snprintf(card->detail, sizeof(card->detail), "%s", clock);
+    }
+}
+
+void care_solid_total(const care_solid_t *solid, char *out, size_t len)
+{
+    if (solid->count > 0) {
+        snprintf(out, len, "이유식 %d회 · %dml", solid->count, solid->total);
+    } else if (len) {
+        out[0] = '\0';
+    }
+}
+
+void care_solid_amounts(int last, int out[CARE_SOLID_AMOUNTS])
+{
+    /* 처음에는 한두 숟갈(10~30ml), 자라면 한 끼 100~200ml. 지난번 양이 가운데 오게 다섯 칸을 고른다 */
+    static const int LADDER[] = { 10, 20, 30, 40, 50, 60, 80, 100, 120, 150, 180, 200, 250 };
+    const int n = (int)(sizeof(LADDER) / sizeof(LADDER[0]));
+    int near = 0;
+    for (int i = 1; i < n; i++) {
+        if (abs(LADDER[i] - last) < abs(LADDER[near] - last)) {
+            near = i;
+        }
+    }
+    int first = last > 0 ? near - CARE_SOLID_AMOUNTS / 2 : 0;
+    first = first < 0 ? 0 : first > n - CARE_SOLID_AMOUNTS ? n - CARE_SOLID_AMOUNTS : first;
+    for (int i = 0; i < CARE_SOLID_AMOUNTS; i++) {
+        out[i] = LADDER[first + i];
+    }
+}
+
+int care_clamp_solid(int ml)
+{
+    return ml < 5 ? 5 : ml > 500 ? 500 : ml;
 }
 
 /* 물 양 → 완성량(10ml 단위 반올림). 210 → 233.3 → 230 */

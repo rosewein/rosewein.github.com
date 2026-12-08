@@ -54,10 +54,17 @@ void care_do(const care_action_t *action);
 void care_action_result(care_action_result_t *out);
 
 /* ---- 오늘 기록 목록 ----
- * 목록 화면이 떠 있는 동안만(want) 요약과 함께 care_timeline(1일)을 읽는다 */
+ * 목록 화면이 떠 있는 동안(want) 요약과 함께 care_timeline(오늘·어제)을 읽는다 */
 void care_want_timeline(bool want);
 /* *seen 뒤로 바뀌었으면 복사하고 개수를, 그대로면 -1 을 준다. 아직 못 읽었으면 *seen 은 0 그대로 */
 int care_copy_timeline(care_event_t *out, int max, uint32_t *seen);
+
+/* ---- 이유식 칸 ----
+ * 설정에서 켜면(꺼져도 남는다) 대시보드에 이유식 칸이 생기고, 1분마다와 기록한 바로 뒤에 목록을 읽어
+ * 마지막 이유식과 오늘 합계를 뽑는다(요약 care_summary 에는 이유식이 없다) */
+bool care_solid_shown(void);
+void care_solid_show(bool show);
+void care_copy_solid(care_solid_t *out);
 
 /* ---- 보드 상태 남기기 ----
  * 보드의 /info 내용을 서버(care_device_log, supabase/021)에 남긴다: 켜진 뒤 처음 연결됐을 때, 10분마다,

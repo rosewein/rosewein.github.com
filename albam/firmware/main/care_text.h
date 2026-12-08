@@ -73,11 +73,12 @@ typedef enum {
     ACT_UNDO,          /* 방금 한 것 되돌리기(undo_of 에 무엇을) */
     ACT_EDIT,          /* 있는 기록 고치기: 시각(at), 끝(ended_at), 수유량(ml), 기저귀 종류(diaper). of 에 무슨 기록인지 */
     ACT_DELETE,        /* 있는 기록 지우기 */
+    ACT_SOLID,         /* 이유식(지금 저장). 양은 ml 에 */
 } care_action_kind_t;
 
 typedef struct {
     care_action_kind_t kind, undo_of;
-    care_action_kind_t of;  /* ACT_EDIT: ACT_FEED·ACT_DIAPER·ACT_SLEEP_START 중 하나, 그 밖의 종류면 ACT_NONE */
+    care_action_kind_t of;  /* ACT_EDIT: ACT_FEED·ACT_DIAPER·ACT_SLEEP_START·ACT_SOLID 중 하나, 그 밖의 종류면 ACT_NONE */
     time_t ended_at;        /* ACT_EDIT: 끝 시각(끝이 없는 기록이면 0) */
     char id[CARE_ID_LEN];   /* 새 기록이면 비워 두면 만들어 준다 */
     time_t at;              /* 일어난 시각 */
@@ -113,6 +114,26 @@ typedef struct {
 void care_describe_row(const care_event_t *event, time_t now, char *when, size_t when_len, char *what, size_t what_len);
 /* 오늘(자정부터) 일어난 일인가. 자정을 넘겨 이어진 잠은 시작한 날에 둔다 */
 bool care_is_today(time_t at, time_t now);
+
+/* ---- 이유식 ----
+ * 수유와 따로 센다(수유량 합계·"배고파요" 간격에 섞지 않는다). 요약(care_summary)에는 없어서
+ * care_timeline 의 기록에서 마지막 이유식과 오늘 합계를 뽑는다 */
+#define CARE_SOLID_AMOUNTS 5
+typedef struct {
+    time_t at;           /* 마지막 이유식(어제 것일 수도 있다). 없으면 0 */
+    int ml;              /* 그때 양. 없으면 -1 */
+    int count, total;    /* 오늘 몇 번, 모두 몇 ml */
+} care_solid_t;
+
+/* 기록 하나를 본다. 이유식이면 out 에 더한다(시각 순서와 상관없이 가장 늦은 것이 마지막) */
+void care_solid_add(care_solid_t *out, const care_event_t *event, time_t now);
+/* 대시보드의 이유식 칸: "이유식" / 지난 시간 / "11:25 · 60ml" */
+void care_solid_card(const care_solid_t *solid, time_t now, care_card_t *card);
+/* "이유식 2회 · 120ml". 오늘 없으면 빈 글 */
+void care_solid_total(const care_solid_t *solid, char *out, size_t len);
+/* 빠른 선택 다섯 개: 지난번 양(last, 없으면 0 이하) 둘레의 양들. 작은 것부터 */
+void care_solid_amounts(int last, int out[CARE_SOLID_AMOUNTS]);
+int care_clamp_solid(int ml);                  /* 5~500 */
 
 /* 분유 양(웹앱 src/formula.js). 브레짜는 물을 60~300ml, 30ml 단위로 고르고 압타밀은 물 30ml 에 1스푼(다 타면 약 33.3ml).
  * 그래서 브레짜 180 → 200ml, 210 → 230ml, 240 → 270ml */

@@ -306,6 +306,7 @@ void board_start_ui(void)
     const ui_fonts_t fonts = {
         .huge = font(true, 150, &lv_font_montserrat_48),
         .big = font(true, 80, &lv_font_montserrat_48),
+        .mid = font(true, 60, &lv_font_montserrat_48),
         .title = font(true, 44, &lv_font_montserrat_28),
         .text = font(false, 34, &lv_font_montserrat_28),
         .small = font(false, 28, &lv_font_montserrat_28),
