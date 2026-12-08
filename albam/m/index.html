@@ -15,7 +15,7 @@
 </head>
 <body>
 <!-- 알밤보드 개인 폰 화면(세로). 거실 화면과 같은 Supabase·같은 통신 창구(../src/api)를 쓴다. 화면만 따로 짰다.
-     쪽: 입력(수유·기저귀·잠 카드, 더 넣기) / 기록(날짜별 목록, 고치기) / 통계(날짜별 막대, 성장곡선) / 설정(일정, 문구, 더 넣기 버튼) -->
+     쪽: 입력(수유·기저귀·잠 카드, 더 넣기) / 기록(날짜별 목록, 고치기) / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(일정, 문구, 더 넣기 버튼) -->
 <header id="top">
   <div id="today"></div>
   <div id="age"></div>
@@ -83,9 +83,10 @@
   <div class="hint" id="dayMsg"></div>
 </main>
 
-<!-- 통계 쪽(m/stats.js): 수유·기저귀·잠은 날짜별 막대, 성장은 성장곡선 -->
+<!-- 통계 쪽(m/stats.js): 패턴은 한 주 시간표, 수유·기저귀·잠은 날짜별 막대, 성장은 성장곡선 -->
 <main id="viewStats" hidden>
-  <div class="seg four" id="statTabs">
+  <div class="seg five" id="statTabs">
+    <button data-metric="pattern">패턴</button>
     <button data-metric="feed">수유</button>
     <button data-metric="diaper">기저귀</button>
     <button data-metric="sleep">잠</button>
@@ -105,6 +106,20 @@
       <div class="axis hint" id="statAxis"></div>
     </section>
     <div class="cards" id="statCards"></div>
+  </div>
+
+  <!-- 주간 시간표: 하루가 한 줄, 위에서 아래로 하루. 날짜를 누르면 그날 기록 -->
+  <div id="statPattern" hidden>
+    <div class="row" id="patHead">
+      <button class="btn" id="patPrev" aria-label="앞 주">◀</button>
+      <div class="grow center"><div class="val" id="patTitle"></div><div class="hint" id="patSub"></div></div>
+      <button class="btn" id="patNext" aria-label="다음 주">▶</button>
+    </div>
+    <section class="card">
+      <div class="chips" id="patKinds"></div>
+      <div id="patGrid"></div>
+      <div class="hint center">날짜를 누르면 그날 기록</div>
+    </section>
   </div>
 
   <div id="statGrowth" hidden>

@@ -1065,6 +1065,25 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#dayMsg') === '이 날은 기록이 없어요', '달력으로 고른 날로 감');
   // 통계 쪽: 날짜별 막대와 평균, 성장곡선
   await page.click('#tabs [data-view="stats"]');
+  // 처음은 [패턴]: 한 주 시간표. 하루 한 줄씩 일곱 줄, 오늘이 맨 오른쪽
+  await page.waitForFunction(() => document.querySelectorAll('#patGrid .patDay').length === 7);
+  check(await text(page, '#patSub') === '최근 7일' && await page.isDisabled('#patNext'), '패턴: 최근 7일, 다음 주로는 못 감');
+  check(await page.$eval('#patGrid .patDay:last-child', (d) => d.classList.contains('today') && !!d.querySelector('.now')), '패턴: 오늘이 맨 오른쪽, 지금 줄');
+  check(await page.$$eval('#patGrid .patDay:first-of-type .patCol .sleep', (v) => v.length) >= 2 && await page.$$eval('#patGrid .patCol .feed', (v) => v.length) >= 5, '패턴: 잠 덩어리와 수유 줄');
+  check(await page.$$eval('#patGrid .patAxis span', (v) => v.map((x) => x.textContent).join(' ')) === '00 03 06 09 12 15 18 21 00', '패턴: 시각 눈금');
+  check(await noOverflow() && (await small()).length === 0, `패턴: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
+  await shot(page, 'phone-pattern');
+  await page.click('#patKinds .chip:has-text("수유")');
+  check(await page.$$eval('#patGrid .patCol .feed', (v) => v.length) === 0, '패턴: 종류를 끄면 그 줄이 빠짐');
+  await page.click('#patKinds .chip:has-text("수유")');
+  const thisWeek = await text(page, '#patTitle');
+  await page.click('#patPrev');
+  await page.waitForFunction((t) => document.querySelector('#patTitle').textContent !== t && document.querySelectorAll('#patGrid .patDay').length === 7, thisWeek);
+  check(await text(page, '#patSub') === '' && await page.isEnabled('#patNext') && await page.$$eval('#patGrid .today', (v) => v.length) === 0, '패턴: 앞 주로 넘김');
+  await page.click('#patNext');
+  await page.waitForFunction((t) => document.querySelector('#patTitle').textContent === t, thisWeek);
+  await page.click('#statTabs [data-metric="feed"]');
   await page.waitForFunction(() => document.querySelectorAll('#statBars .bar').length === 8);
   check(/^\d+ml$/.test(await text(page, '#statHeadline')) && /^하루 [\d.]+회 · 지난 7일 평균\(오늘 빼고\)$/.test(await text(page, '#statSub')), `수유 통계 (${await text(page, '#statHeadline')} / ${await text(page, '#statSub')})`);
   check(await page.$$eval('#statBars .bar.today', (b) => b.length) === 1 && (await page.$$eval('#statCards .stat', (c) => c.length)) >= 2, '막대는 오늘까지(오늘은 따로 표시), 아래 칸들');
