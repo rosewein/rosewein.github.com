@@ -140,6 +140,7 @@ albam/
 │  ├─ settings.js          설정 쪽: 일정, 문구 모아 보기, 더 넣기 버튼, 로그아웃. parseItems()·buildAppointment()·vaccineEvents() 는 순수 함수
 │  ├─ records.js           기록 쪽: 날짜 넘기기, 그날 합계, 줄을 누르면 고치기. describeRow()·daySummary() 는 순수 함수
 │  ├─ phrases.js           자주 쓰는 문구: 버튼 줄, 더하기·지우기 창. toggleMemo() 는 순수 함수
+│  ├─ push.js              새 기록 알림 켜기·끄기(웹 푸시 구독). pushSupport()·subscriptionRow() 는 순수 함수
 │  └─ notice.js            아래 알림 막대: 저장됨 + [취소 n]
 ├─ supabase/
 │  ├─ 001_care_schema.sql   표·권한·함수 (여러 번 실행해도 안전)
@@ -165,6 +166,8 @@ albam/
 │  ├─ 021_device_log.sql    보드(펌웨어) 상태 기록 care_device_log
 │  ├─ 022_watch_sleep.sql   워치에서 잠 넣기 care_watch_sleep()(워치 열쇠, 로그인 없이). 설정은 docs/WATCH.md
 │  ├─ 023_watch_record.sql  워치에서 수유·기저귀 넣기 care_watch_record()(022 의 열쇠)
+│  ├─ 024_push.sql          새 기록 알림: 구독 표, care_events 트리거, care_push_*(). 설명은 docs/PUSH.md
+│  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -292,6 +295,9 @@ flowchart TD
 
 **`care_watch_record(p_key text, p_kind text, p_type text, p_ml int) → jsonb`** (023): 같은 워치 열쇠로 수유(`feed`, `p_ml` 10~500, 비우면 지난번 양)·기저귀(`diaper`, `p_type` = `pee`/`poo`/`both`)를 지금 시각으로 넣는다.
 결과는 022 와 같은 꼴. 2분 안에 같은 종류가 있으면 넣지 않는다(`already`, "방금 넣었어요").
+
+**새 기록 알림** (024, [PUSH.md](PUSH.md)): 화면은 `care_push_public_key()`(서버 공개 열쇠), `care_push_subscribe(p)`(`{endpoint, p256dh, auth, label}`, 같은 주소면 고침), `care_push_unsubscribe(p_endpoint)`, `care_push_test(p_endpoint)`(이 기기로 시험 알림)를 부른다. 가족만.
+Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·구독·열쇠), `care_push_set_keys()`, `care_push_done()`을 부른다. 로그인 없이 부르고 `p_secret` 이 맞아야 한다.
 
 **`care_update_event(p jsonb) → jsonb`** (006): 기록 고치기.
 
