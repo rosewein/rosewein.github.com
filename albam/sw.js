@@ -3,7 +3,7 @@
 // (tests/unit/service-worker.test.mjs 가 src·styles 의 파일이 모두 들어 있는지 확인한다.)
 // Supabase 요청(다른 출처)은 건드리지 않는다. 기록 다시 보내기는 src/api/queue.js 가 맡는다.
 
-const VERSION = 'albam-v61';
+const VERSION = 'albam-v62';
 const FILES = [
   './',
   './index.html',
@@ -63,6 +63,7 @@ const FILES = [
   './m/records.js',
   './m/stats.js',
   './m/settings.js',
+  './m/push.js',
   './src/ui/pages.js',
   './src/ui/wheel.js',
   './src/ui/timeline.js',
@@ -102,4 +103,26 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))),
   );
+});
+
+// 새 기록 알림(supabase/024, Edge Function care-push). 내용은 {title, body, tag}.
+// 아이폰은 받은 푸시마다 알림을 띄워야 한다(안 띄우면 구독이 끊긴다). 그래서 내용을 못 읽어도 띄운다.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { /* 못 읽으면 이름만 */ }
+  e.waitUntil(self.registration.showNotification(d.title || '알밤보드', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: new URL('./icon-192.png', self.registration.scope).href,
+  }));
+});
+
+// 알림을 누르면 폰 화면을 연다(열려 있으면 그 창으로)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = new URL('./m/', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => c.url.startsWith(target));
+    return open ? open.focus() : self.clients.openWindow(target);
+  }));
 });

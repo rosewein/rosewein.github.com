@@ -690,4 +690,296 @@ begin
 end $$;
 reset role;
 
+-- ── 022: 워치에서 잠 넣기 ─────────────
+-- 앞 시험이 남긴 자는 중인 잠을 끝낸다
+update public.care_events set ended_at = occurred_at + interval '1 minute' where kind = 'sleep' and ended_at is null and deleted_at is null;
+select public.care_watch_key_new('시험 워치') as watch_key \gset
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$ begin
+  perform public.care_watch_key_new('몰래');
+  raise exception 'FAIL: family makes watch key';
+exception when insufficient_privilege then raise notice 'ok - watch key is made only in the SQL editor';
+end $$;
+do $$ begin
+  perform 1 from public.care_watch_keys;
+  raise exception 'FAIL: family reads watch keys';
+exception when insufficient_privilege then raise notice 'ok - watch keys cannot be read from the app';
+end $$;
+reset role;
+select set_config('test.watch_key', :'watch_key', false) \g /dev/null
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare
+  k text := current_setting('test.watch_key');
+  r jsonb;
+  failed boolean := false;
+begin
+  r := public.care_watch_sleep('wrong-key', 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch: wrong key is denied');
+  r := public.care_watch_sleep(null, 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch: empty key is denied');
+  r := public.care_watch_sleep(k, 'wake');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' = '자는 중이 아니에요', 'watch: wake while awake does nothing');
+  r := public.care_watch_sleep(k);
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '잠들었어요 __:__', 'watch: sleep saved with a message');
+  r := public.care_watch_sleep(k, 'sleep');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' like '이미 자는 중%', 'watch: second sleep does not add another');
+  r := public.care_watch_sleep(k, 'toggle');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '깼어요 __:__ · 잠 0분', 'watch: toggle while asleep wakes');
+  r := public.care_watch_sleep(k, 'toggle');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '잠들었어요%', 'watch: toggle while awake sleeps');
+  begin
+    perform public.care_watch_sleep(k, 'feed');
+  exception when others then failed := true;
+  end;
+  perform pg_temp.check(failed, 'watch: only sleep actions');
+end $$;
+reset role;
+do $$
+begin
+  perform pg_temp.check((select count(*) from public.care_events where source = 'watch') = 2
+                        and (select count(*) from public.care_events where source = 'watch' and ended_at is null) = 1,
+                        'watch: two sleeps, one still open');
+  perform pg_temp.check((select last_used_at is not null from public.care_watch_keys where name = '시험 워치'), 'watch: key use is stamped');
+end $$;
+-- (한 트랜잭션 안이라 두 잠의 시각이 같다. 끝난 잠을 앞으로 옮긴다)
+update public.care_events set occurred_at = occurred_at - interval '1 hour', ended_at = ended_at - interval '30 minutes' where source = 'watch' and ended_at is not null;
+-- 가족 화면의 요약에 자는 중으로 보인다
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare s jsonb := public.care_summary();
+begin
+  perform pg_temp.check(s -> 'last_sleep' ->> 'ended_at' is null and s -> 'last_sleep' ->> 'id' is not null, 'watch: summary shows sleeping');
+end $$;
+reset role;
+-- 없앤 열쇠는 못 쓴다
+update public.care_watch_keys set revoked_at = now() where name = '시험 워치';
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+begin
+  perform pg_temp.check(public.care_watch_sleep(current_setting('test.watch_key'), 'wake') ->> 'status' = 'denied', 'watch: revoked key is denied');
+end $$;
+reset role;
+
+-- ── 023: 워치에서 수유·기저귀 넣기 ─────────────
+select public.care_watch_key_new('시험 워치 2') as watch_key2 \gset
+select set_config('test.watch_key2', :'watch_key2', false) \g /dev/null
+-- 앞 시험의 기록이 2분 안에 걸리지 않게 옮긴다
+update public.care_events set occurred_at = occurred_at - interval '1 day', ended_at = ended_at - interval '1 day'
+ where kind in ('feed', 'diaper') and occurred_at > now() - interval '10 minutes';
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare
+  k text := current_setting('test.watch_key2');
+  r jsonb;
+  failed boolean := false;
+begin
+  r := public.care_watch_record('wrong', 'diaper', 'pee');
+  perform pg_temp.check(r ->> 'status' = 'denied', 'watch record: wrong key is denied');
+  r := public.care_watch_record(k, 'diaper', 'both');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '기저귀 소변+대변 __:__', 'watch record: diaper saved');
+  r := public.care_watch_record(k, 'diaper', 'pee');
+  perform pg_temp.check(r ->> 'status' = 'already' and r ->> 'message' like '방금 넣었어요%', 'watch record: double tap is not added');
+  r := public.care_watch_record(k, 'feed', null, 180);
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '수유 180ml __:__', 'watch record: feed saved with amount');
+  begin perform public.care_watch_record(k, 'diaper', 'wet'); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: rejects unknown diaper type');
+  failed := false;
+  begin perform public.care_watch_record(k, 'feed', null, 900); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: rejects bad amount');
+  failed := false;
+  begin perform public.care_watch_record(k, 'bath'); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'watch record: only feed and diaper');
+end $$;
+reset role;
+update public.care_events set occurred_at = occurred_at - interval '3 minutes' where source = 'watch' and kind = 'feed';
+set role anon;
+do $$
+declare r jsonb;
+begin
+  r := public.care_watch_record(current_setting('test.watch_key2'), 'feed');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '수유 180ml __:__', 'watch record: feed without amount uses the last amount');
+end $$;
+reset role;
+do $$
+begin
+  perform pg_temp.check((select count(*) from public.care_events where source = 'watch' and kind = 'diaper' and detail ->> 'type' = 'both') = 1
+                        and (select count(*) from public.care_events where source = 'watch' and kind = 'feed' and amount_ml = 180 and ended_at is null) = 2,
+                        'watch record: rows as expected');
+end $$;
+
+-- ── 024: 새 기록 알림 ─────────────
+-- pg_net 흉내: 부른 것을 표에 적는다
+create schema net;
+create table net.calls (n bigint generated always as identity, url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb default '{}', headers jsonb default '{}') returns bigint language sql as $$
+  insert into net.calls (url, body, headers) values (url, body, headers) returning n
+$$;
+select value as push_secret from public.care_push_config where key = 'secret' \gset
+select set_config('test.push_secret', :'push_secret', false) \g /dev/null
+-- 앞 시험의 기록이 겹치지 않게 옮긴다
+update public.care_events set occurred_at = occurred_at - interval '2 days', ended_at = ended_at - interval '2 days'
+ where occurred_at > now() - interval '1 day';
+update public.care_events set ended_at = occurred_at + interval '1 minute' where kind = 'sleep' and ended_at is null and deleted_at is null;
+
+set role anon;
+do $$ begin
+  perform public.care_push_subscribe('{"endpoint":"https://push.example.com/aaaaaaaaaa"}');
+  raise exception 'FAIL: anon subscribes';
+exception when insufficient_privilege then raise notice 'ok - anon cannot subscribe to push';
+end $$;
+do $$ begin
+  perform 1 from public.care_push_config;
+  raise exception 'FAIL: anon reads push config';
+exception when insufficient_privilege then raise notice 'ok - push config cannot be read from the app';
+end $$;
+do $$
+declare k text := current_setting('test.push_secret');
+begin
+  perform pg_temp.check((public.care_push_job('wrong-secret-wrong-secret-wrong-secret', null, 'check') ->> 'denied')::boolean, 'push: wrong secret is denied');
+  perform pg_temp.check((public.care_push_job(k, null, 'check') ->> 'ok')::boolean, 'push: secret check');
+  perform pg_temp.check((public.care_push_set_keys('nope', repeat('A', 87), repeat('x', 100)) ->> 'denied')::boolean, 'push: keys need the secret');
+  perform public.care_push_set_keys(k, repeat('A', 87), repeat('x', 100));
+  perform public.care_push_set_keys(k, repeat('B', 87), repeat('y', 100));
+end $$;
+reset role;
+do $$ begin
+  perform pg_temp.check((select value from public.care_push_config where key = 'vapid_public') = repeat('A', 87), 'push: server keys are set once');
+end $$;
+
+-- 기기 A(세션 sa), 기기 B(세션 sb): 같은 계정
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '{"session_id":"sa"}';
+do $$
+declare failed boolean := false;
+begin
+  perform pg_temp.check(public.care_push_public_key() = repeat('A', 87), 'push: family reads the public key');
+  perform public.care_push_subscribe(jsonb_build_object('endpoint', 'https://push.example.com/device-a', 'p256dh', repeat('P', 87), 'auth', repeat('a', 22), 'label', '아이폰'));
+  perform public.care_push_subscribe(jsonb_build_object('endpoint', 'https://push.example.com/device-a', 'p256dh', repeat('Q', 87), 'auth', repeat('a', 22)));
+  begin perform public.care_push_subscribe('{"endpoint":"http://push.example.com/x","p256dh":"a","auth":"b"}'); exception when others then failed := true; end;
+  perform pg_temp.check(failed, 'push: rejects a bad subscription');
+end $$;
+set request.jwt.claims = '{"session_id":"sb"}';
+select public.care_push_subscribe(jsonb_build_object('endpoint', 'https://push.example.com/device-b', 'p256dh', repeat('P', 87), 'auth', repeat('b', 22))) \g /dev/null
+reset role;
+do $$ begin
+  perform pg_temp.check((select count(*) from public.care_push_subs) = 2
+    and (select p256dh = repeat('Q', 87) and session_id = 'sa' and label = '아이폰' from public.care_push_subs where endpoint like '%device-a'),
+    'push: one row per device, resubscribe updates it');
+end $$;
+
+-- 기기 A 가 수유를 넣는다 → 함수를 부르고, 받는 구독에서 A 는 빠진다
+set role authenticated;
+set request.jwt.claims = '{"session_id":"sa"}';
+select public.care_add_event('{"id":"aaaaaaaa-0000-0000-0000-000000000001","kind":"feed","amount_ml":150,"source":"phone","force":true}') \g /dev/null
+select public.care_add_event('{"id":"aaaaaaaa-0000-0000-0000-000000000002","kind":"bath","force":true}') \g /dev/null
+select public.care_add_event('{"id":"aaaaaaaa-0000-0000-0000-000000000003","kind":"diaper","detail":{"type":"poo"},"source":"import","force":true}') \g /dev/null
+reset role;
+do $$
+declare
+  k text := current_setting('test.push_secret');
+  c net.calls;
+  j jsonb;
+begin
+  perform pg_temp.check((select count(*) from net.calls) = 1, 'push: only feed·diaper·sleep call the function, imports do not');
+  select * into c from net.calls order by n desc limit 1;
+  perform pg_temp.check(c.url like 'https://%/functions/v1/care-push' and c.body ->> 'op' = 'new' and c.body ->> 'skip_session' = 'sa'
+    and c.body ->> 'id' = 'aaaaaaaa-0000-0000-0000-000000000001' and c.headers ->> 'x-care-secret' = k, 'push: call carries id, op, session and secret');
+  j := public.care_push_job(k, (c.body ->> 'id')::uuid, 'new', c.body ->> 'skip_session');
+  perform pg_temp.check(j ->> 'title' = '수유 150ml' and j ->> 'body' like '__:__ · 폰', 'push: feed message');
+  perform pg_temp.check(jsonb_array_length(j -> 'subs') = 1 and j -> 'subs' -> 0 ->> 'endpoint' like '%device-b', 'push: the device that recorded is skipped');
+  perform pg_temp.check(j -> 'vapid' ->> 'publicKey' = repeat('A', 87) and j -> 'vapid' ->> 'subject' like 'https://%', 'push: job carries server keys');
+  perform pg_temp.check(jsonb_array_length(public.care_push_job(k, null, 'test') -> 'subs') = 2, 'push: test goes to all');
+end $$;
+-- 저장 직후 취소하면 안 보낸다
+set role authenticated;
+select public.care_cancel_event('aaaaaaaa-0000-0000-0000-000000000001') \g /dev/null
+reset role;
+do $$ begin
+  perform pg_temp.check(public.care_push_job(current_setting('test.push_secret'), 'aaaaaaaa-0000-0000-0000-000000000001', 'new') ->> 'skip' = 'cancelled', 'push: cancelled record is skipped');
+end $$;
+
+-- 워치로 잠들고(세션 없음 → 모두에게), 거실에서 깨움
+truncate net.calls;
+select public.care_watch_key_new('시험 워치 3') as watch_key3 \gset
+set role anon;
+set request.jwt.claims = '';
+set request.jwt.claim.sub = '';
+select public.care_watch_sleep(:'watch_key3', 'sleep') ->> 'id' as push_sleep_id \gset
+reset role;
+select set_config('test.push_sleep_id', :'push_sleep_id', false) \g /dev/null
+do $$
+declare
+  k text := current_setting('test.push_secret');
+  c net.calls;
+  j jsonb;
+begin
+  select * into c from net.calls order by n desc limit 1;
+  perform pg_temp.check(c.body ->> 'op' = 'new' and c.body ->> 'skip_session' is null, 'push: watch record has no session');
+  j := public.care_push_job(k, (c.body ->> 'id')::uuid, 'new', c.body ->> 'skip_session');
+  perform pg_temp.check(j ->> 'title' = '잠들었어요' and j ->> 'body' like '__:__ · 워치' and jsonb_array_length(j -> 'subs') = 2, 'push: watch sleep goes to every device');
+end $$;
+update public.care_events set occurred_at = occurred_at - interval '95 minutes' where id = current_setting('test.push_sleep_id')::uuid;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '{"session_id":"sb"}';
+select public.care_set_sleep_end(current_setting('test.push_sleep_id')::uuid, now()) \g /dev/null
+reset role;
+do $$
+declare
+  k text := current_setting('test.push_secret');
+  c net.calls;
+  j jsonb;
+begin
+  select * into c from net.calls order by n desc limit 1;
+  perform pg_temp.check(c.body ->> 'op' = 'wake' and c.body ->> 'skip_session' = 'sb', 'push: wake calls the function');
+  j := public.care_push_job(k, (c.body ->> 'id')::uuid, 'wake', 'sb');
+  perform pg_temp.check(j ->> 'title' = '깼어요' and j ->> 'body' like '__:__ · 잠 1시간 35분' and j ->> 'tag' like '%-wake'
+    and jsonb_array_length(j -> 'subs') = 1 and j -> 'subs' -> 0 ->> 'endpoint' like '%device-a', 'push: wake message, waker skipped');
+end $$;
+-- 깼어요를 취소하면(다시 자는 중) 안 보낸다. 지난 잠의 끝을 고친 것도 부르지 않는다
+set role authenticated;
+select public.care_set_sleep_end(current_setting('test.push_sleep_id')::uuid, null) \g /dev/null
+reset role;
+do $$
+declare n0 bigint := (select count(*) from net.calls);
+begin
+  perform pg_temp.check(public.care_push_job(current_setting('test.push_secret'), current_setting('test.push_sleep_id')::uuid, 'wake') ->> 'skip' = 'undone', 'push: undone wake is skipped');
+  update public.care_events set ended_at = occurred_at + interval '10 minutes' where id = current_setting('test.push_sleep_id')::uuid;
+  perform pg_temp.check((select count(*) from net.calls) = n0, 'push: fixing an old sleep end does not notify');
+end $$;
+
+-- 결과 받기: 201 은 적고, 410 은 지운다
+do $$
+declare r jsonb;
+begin
+  r := public.care_push_done(current_setting('test.push_secret'),
+    '[{"endpoint":"https://push.example.com/device-a","status":201},{"endpoint":"https://push.example.com/device-b","status":410}]');
+  perform pg_temp.check((r ->> 'removed')::int = 1 and (select count(*) from public.care_push_subs) = 1
+    and (select last_status = 201 and last_sent_at is not null from public.care_push_subs), 'push: results recorded, gone subscription removed');
+  perform pg_temp.check((public.care_push_done('nope', '[]') ->> 'denied')::boolean, 'push: results need the secret');
+end $$;
+
+-- 알림이 고장 나도 기록은 들어간다
+create or replace function net.http_post(url text, body jsonb default '{}', headers jsonb default '{}') returns bigint language plpgsql as $$
+begin raise exception 'network down'; end $$;
+set role authenticated;
+select public.care_add_event('{"id":"aaaaaaaa-0000-0000-0000-000000000009","kind":"diaper","detail":{"type":"pee"},"force":true}') \g /dev/null
+reset role;
+do $$ begin
+  perform pg_temp.check(exists (select 1 from public.care_events where id = 'aaaaaaaa-0000-0000-0000-000000000009'), 'push: a failing notification does not block saving');
+end $$;
+set role authenticated;
+select public.care_push_unsubscribe('https://push.example.com/device-a') \g /dev/null
+reset role;
+do $$ begin
+  perform pg_temp.check((select count(*) from public.care_push_subs) = 0, 'push: unsubscribe removes the row');
+end $$;
+
 \echo 'ALL SQL TESTS PASSED'

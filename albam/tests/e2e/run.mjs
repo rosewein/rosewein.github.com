@@ -1196,6 +1196,66 @@ async function phoneFlow(browser, base) {
   check(errors.length === 0, `페이지 오류 없음 ${errors.join(' ')}`);
 }
 
+// 새 기록 알림: 폰 화면에서 켜기·끄기(브라우저의 구독과 알림 권한은 흉내). 서비스 워커가 알림을 띄우는 것은 tests/unit/webpush.test.mjs
+async function pushFlow(browser, base) {
+  const context = await browser.newContext({ ...PHONE, permissions: ['notifications'] });
+  const fake = await createFakeSupabase(context);
+  await context.route('**/albam/config.js', async (route) => {
+    const body = (await (await route.fetch()).text()).replace(/supabaseUrl: '[^']*'/, `supabaseUrl: '${fake.url}'`).replace(/supabaseAnonKey: '[^']*'/, "supabaseAnonKey: 'anon'");
+    await route.fulfill({ body, contentType: 'text/javascript' });
+  });
+  // 푸시 서버에 닿지 않는 시험 환경이라 구독만 흉내 낸다
+  await context.addInitScript(() => {
+    let sub = null;
+    const made = () => ({
+      endpoint: 'https://push.example.com/phone-1',
+      toJSON: () => ({ endpoint: 'https://push.example.com/phone-1', keys: { p256dh: 'P'.repeat(87), auth: 'a'.repeat(22) } }),
+      unsubscribe: async () => { sub = null; return true; },
+    });
+    PushManager.prototype.subscribe = async (opts) => { window.__subOpts = { key: opts.applicationServerKey.length, visible: opts.userVisibleOnly }; sub = made(); return sub; };
+    PushManager.prototype.getSubscription = async () => sub;
+    // 머리 없는 크로미움은 알림 권한이 늘 '막힘'이라 허용된 것으로 흉내 낸다
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    Notification.requestPermission = async () => 'granted';
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}m/`);
+  await page.fill('#email', 'izzy@example.com');
+  await page.fill('#password', fake.password);
+  await page.click('#loginBtn');
+  await page.waitForFunction(() => document.querySelector('#feedBtn')?.textContent.startsWith('수유'));
+  await page.click('#tabs [data-view="settings"]');
+  await page.waitForFunction(() => document.querySelector('#pushText').textContent.length > 0);
+  check(/이 폰에서 넣은 기록은 빼고요$/.test(await text(page, '#pushText')) && (await text(page, '#pushToggle')) === '알림 켜기' && await page.isHidden('#pushTest'), `꺼져 있을 때 안내와 [알림 켜기] (${await text(page, '#pushText')})`);
+  await page.click('#pushToggle');
+  await page.waitForFunction(() => document.querySelector('#pushToggle').textContent === '끄기');
+  const row = fake.push.subs.get('https://push.example.com/phone-1');
+  check(!!row && row.p256dh.length === 87 && row.auth.length === 22 && row.label === '브라우저', `켜면 구독이 서버로 감 (${JSON.stringify(row)})`);
+  check(JSON.stringify(await page.evaluate(() => window.__subOpts)) === '{"key":65,"visible":true}', '서버 공개 열쇠(65바이트)로 구독');
+  check(fake.push.tests.length === 1 && /^켜짐/.test(await text(page, '#pushText')) && await page.isVisible('#pushTest'), '켠 직후 시험 알림을 부르고 [시험 알림]이 보임');
+  await page.click('#pushTest');
+  await page.waitForFunction(() => /시험 알림을 보냈어요/.test(document.body.textContent));
+  check(fake.push.tests.length === 2, '[시험 알림]');
+  const small = await page.$$eval('#viewSettings button', (bs) => bs.filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.textContent));
+  check(small.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `알림 칸: 안 넘치고 누르는 것은 44px 이상 ${small.join(' ')}`);
+  await page.locator('#pushToggle').scrollIntoViewIfNeeded();
+  await shot(page, 'phone-push');
+
+  // 끄기, 로그아웃
+  await page.click('#pushToggle');
+  await page.waitForFunction(() => document.querySelector('#pushToggle').textContent === '알림 켜기');
+  check(fake.push.subs.size === 0, '끄면 서버에서 구독이 빠짐');
+  await page.click('#pushToggle');
+  await page.waitForFunction(() => document.querySelector('#pushToggle').textContent === '끄기');
+  await page.click('#logout');
+  await page.waitForFunction(() => document.querySelector('#login')?.open || document.querySelector('dialog[open] #loginForm'));
+  check(fake.push.subs.size === 0, '로그아웃하면 구독이 빠짐');
+  check(errors.length === 0, `페이지 오류 없음 ${errors.join(' | ')}`);
+  await context.close();
+}
+
 const server = await serve();
 const base = `http://localhost:${server.address().port}/albam/`;
 const browser = await chromium.launch();
@@ -1210,6 +1270,7 @@ try {
   console.log('# 호출어'); await wakeFlow(browser, base);
   console.log('# Supabase(가짜)'); await supabaseFlow(browser, base);
   console.log('# 개인 폰 화면'); await phoneFlow(browser, base);
+  console.log('# 새 기록 알림'); await pushFlow(browser, base);
 } finally {
   await browser.close();
   server.close();
