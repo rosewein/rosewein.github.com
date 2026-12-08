@@ -982,4 +982,44 @@ do $$ begin
   perform pg_temp.check((select count(*) from public.care_push_subs) = 0, 'push: unsubscribe removes the row');
 end $$;
 
+-- ── 025: 워치 메뉴 ─────────────
+select public.care_watch_key_new('시험 워치 4') as watch_key4 \gset
+select set_config('test.watch_key4', :'watch_key4', false) \g /dev/null
+update public.care_events set occurred_at = occurred_at - interval '3 days', ended_at = ended_at - interval '3 days'
+ where occurred_at > now() - interval '1 day';
+update public.care_events set ended_at = occurred_at + interval '1 minute' where kind = 'sleep' and ended_at is null and deleted_at is null;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select public.care_set_feed_amounts(array[160, 200]) \g /dev/null
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+set request.jwt.claims = '';
+do $$
+declare
+  k text := current_setting('test.watch_key4');
+  j jsonb;
+  r jsonb;
+begin
+  perform pg_temp.check((public.care_watch_menu('wrong') ->> 'denied')::boolean, 'watch menu: wrong key is denied');
+  j := public.care_watch_menu(k) -> 'items';
+  perform pg_temp.check((select string_agg(x ->> 'label', ',' order by n) from jsonb_array_elements(j) with ordinality t(x, n)) = '잠들었어요,쉬,응아,쉬+응아,수유 160ml,수유 200ml',
+                        'watch menu: items follow the feed amounts setting');
+  perform pg_temp.check(j -> 4 ->> 'code' = 'feed:160', 'watch menu: codes');
+  r := public.care_watch_do(k, '잠들었어요');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '잠들었어요 __:__', 'watch do: label works');
+  perform pg_temp.check(public.care_watch_menu(k) -> 'items' -> 0 ->> 'label' = '깼어요', 'watch menu: shows wake while asleep');
+  r := public.care_watch_do(k, 'wake');
+  perform pg_temp.check(r ->> 'status' = 'saved' and r ->> 'message' like '깼어요%', 'watch do: code works');
+  r := public.care_watch_do(k, '쉬+응아');
+  perform pg_temp.check(r ->> 'message' like '기저귀 소변+대변 __:__', 'watch do: diaper');
+  r := public.care_watch_do(k, '수유 160ml');
+  perform pg_temp.check(r ->> 'message' like '수유 160ml __:__', 'watch do: feed by label');
+  r := public.care_watch_do(k, 'feed:200');
+  perform pg_temp.check(r ->> 'status' = 'already', 'watch do: double tap guard still applies');
+  perform pg_temp.check(public.care_watch_do(k, '설거지') ->> 'status' = 'unknown', 'watch do: unknown item');
+  perform pg_temp.check(public.care_watch_do('wrong', 'pee') ->> 'status' = 'denied', 'watch do: wrong key is denied');
+end $$;
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'

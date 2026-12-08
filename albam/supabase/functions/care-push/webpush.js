@@ -81,7 +81,7 @@ export async function encrypt(text, sub) {
  * @param {object} payload 서비스 워커가 받을 JSON
  * @param {{publicKey: string, privateJwk: string, subject: string}} vapid
  */
-export async function sendPush(sub, payload, vapid, { ttl = 3600, fetchImpl = fetch } = {}) {
+export async function sendPush(sub, payload, vapid, { ttl = 3600, urgency = 'normal', fetchImpl = fetch } = {}) {
   const body = await encrypt(JSON.stringify(payload), sub);
   const res = await fetchImpl(sub.endpoint, {
     method: 'POST',
@@ -90,7 +90,7 @@ export async function sendPush(sub, payload, vapid, { ttl = 3600, fetchImpl = fe
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
       TTL: String(ttl),
-      Urgency: 'normal',
+      Urgency: urgency,
     },
     body,
   });
