@@ -662,6 +662,12 @@ begin
   exception when others then failed := true;
   end;
   perform pg_temp.check(failed, 'solid amount over the limit is refused');
+  -- 023: 통계에 이유식 횟수와 양(수유 숫자와 따로)
+  perform public.care_add_event(jsonb_build_object('kind', 'solid', 'occurred_at', now() - interval '1 minute', 'value_num', 40, 'force', true));
+  t := public.care_stats(1) -> 0;
+  perform pg_temp.check((t ->> 'solid_count')::int = 2 and (t ->> 'solid_ml')::int = 100, 'stats: solid count and amount ' || (t ->> 'solid_count') || ' / ' || (t ->> 'solid_ml'));
+  perform pg_temp.check((t ->> 'feed_ml')::int = (select coalesce(sum(amount_ml), 0) from public.care_events where kind = 'feed' and deleted_at is null
+                          and (occurred_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date), 'stats: solid not mixed into feed amount');
 end $$;
 reset role;
 

@@ -33,6 +33,8 @@ const DEFAULT_DUP_WINDOW_MIN = 10;
  * @property {string} day   YYYY-MM-DD(서울)
  * @property {number} feed_count
  * @property {number} feed_ml
+ * @property {number} [solid_count]  이유식 횟수(supabase/023 부터)
+ * @property {number} [solid_ml]     이유식 양
  * @property {number} diaper_total
  * @property {number} diaper_pee
  * @property {number} diaper_poo

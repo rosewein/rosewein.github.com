@@ -108,6 +108,12 @@ test('통계: 평균은 오늘을 빼고, 막대는 오늘까지', async () => {
   assert.equal(sleep.headline, '11.0시간');
   assert.deepEqual(sleep.cards.map((c) => c.value), ['9.5시간', '1.5시간']);
   assert.equal(summarize('feed', [d('2026-11-14', {})]).headline, '기록 없음');
+  // 이유식: 횟수가 먼저(막대 = 하루 횟수), 안 먹은 날은 평균에서 뺀다. 023 전 서버(값 없음)는 기록 없음
+  const solid = summarize('solid', [d('2026-11-11', {}), d('2026-11-12', { solid_count: 1, solid_ml: 30 }), d('2026-11-13', { solid_count: 2, solid_ml: 90 }), d('2026-11-14', { solid_count: 1, solid_ml: 40 })]);
+  assert.equal(`${solid.headline} / ${solid.sub}`, '1.5회 / 하루 60ml');
+  assert.deepEqual(solid.bars.map((b) => b.value), [0, 1, 2, 1]);
+  assert.deepEqual(solid.cards.map((c) => `${c.value} ${c.hint}`), ['40ml 하루 양 ÷ 횟수', '2일 3일 중']);
+  assert.equal(summarize('solid', days).headline, '기록 없음');
   const periods = [{ from: 6, to: 18, label: '낮' }, { from: 18, to: 24, label: '저녁' }, { from: 0, to: 6, label: '새벽' }];
   const gaps = [[7, 240], [10, 250], [14, 260], [19, 480], [20, 500], [21, 490], [2, 270]];
   assert.deepEqual(gapsByPeriod(gaps, periods).map((g) => `${g.label} ${g.text}`), ['낮 4시간 10분', '저녁 8시간 10분']);
