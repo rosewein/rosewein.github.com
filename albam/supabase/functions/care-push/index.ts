@@ -11,6 +11,8 @@ import { generateVapidKeys, sendPush } from './webpush.js';
 
 const WAIT_MS = Number(Deno.env.get('CARE_PUSH_WAIT_MS') ?? 8000);
 const REST = `${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/`;
+// 바로 전하게 하고(urgency high), 10분 안에 못 전한 알림은 버린다: 늦게 온 알림은 지금 일처럼 보여 헷갈린다
+const SEND = { ttl: 600, urgency: 'high' };
 
 type Job = {
   denied?: boolean; ok?: boolean; skip?: string;
@@ -44,7 +46,7 @@ async function run(secret: string, apikey: string, input: { id: string | null; o
   const payload = { title: job.title, body: job.body, tag: job.tag };
   const results = await Promise.all((job.subs ?? []).map(async (sub) => {
     try {
-      return { endpoint: sub.endpoint, status: await sendPush(sub, payload, job.vapid!) };
+      return { endpoint: sub.endpoint, status: await sendPush(sub, payload, job.vapid!, SEND) };
     } catch (e) {
       console.error('push failed', new URL(sub.endpoint).host, String(e));
       return { endpoint: sub.endpoint, status: 0 };

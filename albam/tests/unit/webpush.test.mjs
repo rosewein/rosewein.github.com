@@ -77,6 +77,7 @@ test('sendPush: 머리말을 붙여 보내고 푸시 서버의 상태를 돌려�
   assert.equal(seen.url, sub.endpoint);
   assert.equal(seen.init.headers['Content-Encoding'], 'aes128gcm');
   assert.equal(seen.init.headers.TTL, '3600');
+  assert.equal(seen.init.headers.Urgency, 'normal');
   assert.match(seen.init.headers.Authorization, /^vapid t=.+, k=.+$/);
   assert.equal(decrypt(seen.init.body, ua, auth).text, '{"title":"깼어요"}');
 });
@@ -94,6 +95,15 @@ test('폰 화면: 알림을 켤 수 있는 기기인지', async () => {
   assert.equal(deviceLabel('Mozilla/5.0 (Linux; Android 12; SM-G973N)'), '안드로이드');
   assert.deepEqual(subscriptionRow({ endpoint: 'https://p/x', keys: { p256dh: 'P', auth: 'A' } }, 'iPhone'), { endpoint: 'https://p/x', p256dh: 'P', auth: 'A', label: '아이폰' });
   assert.equal(subscriptionRow({ endpoint: 'https://p/x' }), null);
+});
+
+test('sendPush: 유효 시간과 급한 정도를 바꿀 수 있다', async () => {
+  const { sub } = receiver();
+  const keys = await generateVapidKeys();
+  let headers;
+  await sendPush(sub, { title: 'x' }, { ...keys, subject: 'https://example.com/' }, { ttl: 600, urgency: 'high', fetchImpl: async (url, init) => { headers = init.headers; return { status: 201 }; } });
+  assert.equal(headers.TTL, '600');
+  assert.equal(headers.Urgency, 'high');
 });
 
 // ── 서비스 워커(sw.js)의 push · notificationclick ──
