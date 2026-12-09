@@ -9,7 +9,7 @@
 // 성장은 care_measures()(014)의 기록을 WHO 기준(src/growth.js)에 얹는다.
 //
 //   [패턴]  ◀  12월 2일 – 8일  ▶          ← 한 주 시간표: 하루가 한 줄(위 = 하루의 시작, 아래 = 끝)
-//   잠은 보라 덩어리, 수유는 주황 줄, 기저귀는 오른쪽 짧은 초록 줄, 목욕은 하늘색 줄. 날짜를 누르면 그날 기록으로
+//   잠은 보라 덩어리, 수유는 주황 줄, 기저귀는 오른쪽 짧은 초록 줄, 대변은 갈색 점, 목욕은 하늘색 줄. 날짜를 누르면 그날 기록으로
 //   기록은 care_day()(017)를 날마다 한 번씩(7번) 받는다. 그래서 지난 주로 얼마든지 넘어간다.
 
 import { formatDuration } from '../src/time.js';
@@ -28,12 +28,14 @@ const SVG = 'http://www.w3.org/2000/svg';
 const WEEK = 7;
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 const HIDDEN_KEY = 'albam.m.patternHidden';
-/** 주간 시간표에 그리는 종류. 앞의 것이 밑에 깔린다(잠 위에 수유·기저귀가 보이게) */
+/** 주간 시간표에 그리는 종류. 앞의 것이 밑에 깔린다(잠 위에 수유·기저귀가 보이게).
+ *  대변이 있는 기저귀(대변, 소변+대변)는 'poo' 로 따로 그린다: 짧은 줄이 아니라 동그란 점 */
 export const PATTERN_KINDS = [
   { key: 'sleep', label: '잠' },
   { key: 'bath', label: '목욕' },
   { key: 'feed', label: '수유' },
   { key: 'diaper', label: '기저귀' },
+  { key: 'poo', label: '대변' },
 ];
 
 /**
@@ -53,13 +55,14 @@ export function weekPattern(days, now) {
     const until = Math.min(to, now.getTime());
     const marks = [];
     for (const e of d.events) {
-      if (!order.includes(e.kind)) continue;
+      const kind = e.kind === 'diaper' && (e.type === 'poo' || e.type === 'both') ? 'poo' : e.kind;
+      if (!order.includes(kind)) continue;
       const a = new Date(e.at).getTime();
       const b = e.ended_at ? new Date(e.ended_at).getTime() : (e.kind === 'sleep' || e.feeding) ? until : a;
       const s = Math.max(a, from);
       const t = Math.min(b, to);
       if (s >= to || t < s) continue;
-      marks.push({ kind: e.kind, top: ((s - from) / span) * 100, height: ((t - s) / span) * 100 });
+      marks.push({ kind, top: ((s - from) / span) * 100, height: ((t - s) / span) * 100 });
     }
     marks.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || x.top - y.top);
     const [y, m, dd] = d.day.split('-').map(Number);

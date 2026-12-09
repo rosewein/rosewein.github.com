@@ -118,16 +118,17 @@ test('주간 시간표: 하루 한 줄, 자정을 넘는 잠은 날마다 그날
   const night = { kind: 'sleep', at: t(7, 21), ended_at: t(8, 6) };
   const days = [
     { day: '2026-12-07', from: t(7, 0), to: t(8, 0), events: [
-      { kind: 'feed', at: t(7, 12), ended_at: t(7, 12, 12) }, { kind: 'diaper', at: t(7, 18) }, { kind: 'memo', at: t(7, 9) }, night] },
+      { kind: 'feed', at: t(7, 12), ended_at: t(7, 12, 12) }, { kind: 'diaper', type: 'pee', at: t(7, 18) }, { kind: 'diaper', type: 'both', at: t(7, 6) }, { kind: 'memo', at: t(7, 9) }, night] },
     { day: '2026-12-08', from: t(8, 0), to: t(9, 0), events: [night, { kind: 'sleep', at: t(8, 9), ended_at: null }] },
   ];
   const [mon, tue] = weekPattern(days, new Date(2026, 11, 8, 12, 0));
   assert.deepEqual([mon.date, mon.weekday, mon.today, mon.now], [7, '월', false, null]);
   // 잠이 밑에 깔리고(먼저), 메모처럼 안 그리는 종류는 빠진다
-  assert.deepEqual(mon.marks.map((m) => m.kind), ['sleep', 'feed', 'diaper']);
+  assert.deepEqual(mon.marks.map((m) => m.kind), ['sleep', 'feed', 'diaper', 'poo']);
   assert.deepEqual(mon.marks[0], { kind: 'sleep', top: 87.5, height: 12.5 });   // 21시~자정
   assert.deepEqual([mon.marks[1].top, Math.round(mon.marks[1].height * 100) / 100], [50, 0.83]);
   assert.deepEqual(mon.marks[2], { kind: 'diaper', top: 75, height: 0 });
+  assert.deepEqual(mon.marks[3], { kind: 'poo', top: 25, height: 0 });   // 대변이 있는 기저귀는 따로
   // 다음 날: 전날 밤잠은 자정~6시, 자는 중인 잠은 지금(12시)까지
   assert.deepEqual([tue.today, tue.now], [true, 50]);
   assert.deepEqual(tue.marks, [{ kind: 'sleep', top: 0, height: 25 }, { kind: 'sleep', top: 37.5, height: 12.5 }]);
