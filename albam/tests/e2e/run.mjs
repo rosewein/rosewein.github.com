@@ -1070,6 +1070,7 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#patSub') === '최근 7일' && await page.isDisabled('#patNext'), '패턴: 최근 7일, 다음 주로는 못 감');
   check(await page.$eval('#patGrid .patDay:last-child', (d) => d.classList.contains('today') && !!d.querySelector('.now')), '패턴: 오늘이 맨 오른쪽, 지금 줄');
   check(await page.$$eval('#patGrid .patDay:first-of-type .patCol .sleep', (v) => v.length) >= 2 && await page.$$eval('#patGrid .patCol .feed', (v) => v.length) >= 5, '패턴: 잠 덩어리와 수유 줄');
+  check(await page.$$eval('#patGrid .patDay:first-of-type .patCol .poo', (v) => v.length) === 2 && await page.$$eval('#patGrid .patDay:first-of-type .patCol .diaper', (v) => v.length) === 4, '패턴: 대변은 점으로 따로');
   check(await page.$$eval('#patGrid .patAxis span', (v) => v.map((x) => x.textContent).join(' ')) === '00 03 06 09 12 15 18 21 00', '패턴: 시각 눈금');
   check(await noOverflow() && (await small()).length === 0, `패턴: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
