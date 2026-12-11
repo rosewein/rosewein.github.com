@@ -640,6 +640,37 @@ begin
 end $$;
 reset role;
 
+-- ── 026: 이유식 ─────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare r jsonb; s jsonb; t jsonb; failed boolean := false;
+begin
+  s := public.care_summary();
+  perform pg_temp.check(exists (select 1 from jsonb_array_elements(s -> 'record_types') x
+                                 where x ->> 'key' = 'solid' and x ->> 'label' = '이유식' and x ->> 'unit' = 'ml'), 'solid record type exists');
+  r := public.care_add_event(jsonb_build_object('kind', 'solid', 'occurred_at', now() - interval '20 minutes', 'value_num', 60,
+                                                'detail', '{"memo":"쌀미음"}'::jsonb, 'force', true));
+  perform pg_temp.check(r ->> 'status' = 'saved', 'solid saved');
+  t := public.care_timeline(1);
+  perform pg_temp.check(exists (select 1 from jsonb_array_elements(t) x
+                                 where x ->> 'kind' = 'solid' and (x ->> 'value')::numeric = 60 and x ->> 'memo' = '쌀미음'), 'solid listed with amount and memo');
+  -- 수유 합계에는 섞이지 않는다
+  perform pg_temp.check(not exists (select 1 from public.care_events where kind = 'solid' and amount_ml is not null), 'solid amount is not a feed amount');
+  begin
+    perform public.care_add_event(jsonb_build_object('kind', 'solid', 'occurred_at', now() - interval '5 minutes', 'value_num', 900, 'force', true));
+  exception when others then failed := true;
+  end;
+  perform pg_temp.check(failed, 'solid amount over the limit is refused');
+  -- 027: 통계에 이유식 횟수와 양(수유 숫자와 따로)
+  perform public.care_add_event(jsonb_build_object('kind', 'solid', 'occurred_at', now() - interval '1 minute', 'value_num', 40, 'force', true));
+  t := public.care_stats(1) -> 0;
+  perform pg_temp.check((t ->> 'solid_count')::int = 2 and (t ->> 'solid_ml')::int = 100, 'stats: solid count and amount ' || (t ->> 'solid_count') || ' / ' || (t ->> 'solid_ml'));
+  perform pg_temp.check((t ->> 'feed_ml')::int = (select coalesce(sum(amount_ml), 0) from public.care_events where kind = 'feed' and deleted_at is null
+                          and (occurred_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date), 'stats: solid not mixed into feed amount');
+end $$;
+reset role;
+
 -- ── 021: 보드 상태 기록 ─────────────
 set role authenticated;
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';

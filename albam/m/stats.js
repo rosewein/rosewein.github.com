@@ -1,6 +1,6 @@
 // 통계 쪽: 수유·기저귀·잠은 날짜별 막대(7·30·90일), 성장은 성장곡선(기본 나이·교정 나이).
 //
-//   [수유] [기저귀] [잠] [성장]            [7일] [30일] [90일]
+//   [수유] [이유식] [기저귀] [잠] [성장]            [7일] [30일] [90일]
 //   하루 평균 865ml · 4.2회                 ← 오늘은 아직 안 끝나서 평균에서 뺀다
 //   ▁▃▅▇▅▆▂  막대 = 하루 양, 오늘은 주황, 누르면 그날 기록으로
 //   한 번 양 206ml │ 한 번 11분 │ 수유 간격 낮 4시간 14분 …
@@ -82,7 +82,7 @@ export function weekTitle(first, last) {
 
 /**
  * 항목마다: 막대 값, 큰 글, 아래 칸들(순수 함수)
- * @param {'feed'|'diaper'|'sleep'} metric
+ * @param {'feed'|'solid'|'diaper'|'sleep'} metric
  * @param {object[]} days  care_stats() 결과(날짜 오름차순, 마지막이 오늘)
  * @returns {{headline: string, sub: string, bars: {day: string, value: number, label: string, today: boolean}[], cards: {label: string, value: string, hint: string}[]}}
  */
@@ -102,6 +102,22 @@ export function summarize(metric, days) {
       cards: [
         { label: '한 번 양', value: `${Math.round(ml / count)}ml`, hint: '하루 양 ÷ 횟수' },
         { label: '한 번 걸린 시간', value: timed.length ? `${Math.round(avg(timed, (d) => d.feed_min))}분` : '기록 없음', hint: '끝을 넣은 수유만' },
+      ],
+    };
+  }
+  if (metric === 'solid') {
+    // 이유식은 횟수가 먼저다(막대 = 하루 횟수). 027 을 안 돌린 서버는 값이 없어 0 으로 본다
+    const n = (d) => d.solid_count || 0;
+    const ate = past.filter((d) => n(d) > 0);
+    const bars = bar(n, (d) => `${n(d)}회 · ${d.solid_ml || 0}ml`);
+    if (!ate.length) return { ...none, bars };
+    const count = ate.reduce((s, d) => s + n(d), 0);
+    const ml = ate.reduce((s, d) => s + (d.solid_ml || 0), 0);
+    return {
+      headline: `${one(count / ate.length)}회`, sub: `하루 ${Math.round(ml / ate.length)}ml`, bars,
+      cards: [
+        { label: '한 번 양', value: `${Math.round(ml / count)}ml`, hint: '하루 양 ÷ 횟수' },
+        { label: '먹은 날', value: `${ate.length}일`, hint: `${past.length}일 중` },
       ],
     };
   }

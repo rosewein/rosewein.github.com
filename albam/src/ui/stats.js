@@ -43,6 +43,15 @@ const METRICS = {
         ...(timed.length ? [[' · 한 번 ', ''], [`${Math.round(avg(timed, (d) => d.feed_min))}분`, 'val']] : [])];
     },
   },
+  solid: {
+    legend: [['숫자', 'val'], [' = 횟수 · ', ''], ['양', 'acc'], [' = 하루 양(ml)', '']],
+    card: (d, max) => ({ big: String(d.solid_count ?? 0), small: '', icon: '', badgeText: '양', badge: String(d.solid_ml ?? 0), bar: share(d.solid_ml ?? 0, max.solid_ml) }),
+    foot: (past) => {
+      const ate = past.filter((d) => (d.solid_count ?? 0) > 0);
+      return ate.length ? [['먹은 날 평균 ', ''], [`${one(avg(ate, (d) => d.solid_count))}회 · ${Math.round(avg(ate, (d) => d.solid_ml ?? 0))}ml`, 'val'], [` · 지난 6일 중 ${ate.length}일`, '']]
+        : [['지난 6일 이유식 기록 없음', '']];
+    },
+  },
   diaper: {
     legend: [['숫자', 'val'], [' = 전체 · ', ''], ['', 'ico-poo'], [' = 대변 있음', 'acc']],
     card: (d) => ({ big: String(d.diaper_total), small: '', icon: 'poo', badgeText: '', badge: String(poo(d)), bar: share(poo(d), d.diaper_total) }),
@@ -63,13 +72,13 @@ const METRICS = {
 /**
  * 카드 값 만들기(순수 함수). days 는 날짜 오름차순, 마지막이 오늘.
  * @param {import('../api/index.js').DayStat[]} days
- * @param {'feed'|'diaper'|'sleep'} metric
+ * @param {'feed'|'solid'|'diaper'|'sleep'} metric
  * @returns {{cards: Card[], foot: [string, string][], legend: [string, string][]}}
  *   foot·legend: [글, 꾸밈 class] 조각들. class 가 ico-… 이면 그 아이콘
  */
 export function buildCards(days, metric) {
   const m = METRICS[metric];
-  const max = { feed_ml: Math.max(1, ...days.map((d) => d.feed_ml)) };
+  const max = { feed_ml: Math.max(1, ...days.map((d) => d.feed_ml)), solid_ml: Math.max(1, ...days.map((d) => d.solid_ml ?? 0)) };
   const cards = days.map((d, i) => {
     const today = i === days.length - 1;
     const [, mm, dd] = d.day.split('-').map(Number);

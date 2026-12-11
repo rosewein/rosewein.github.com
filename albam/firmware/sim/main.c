@@ -68,14 +68,20 @@ void care_do(const care_action_t *action)
 }
 void care_action_result(care_action_result_t *out) { *out = s_action; }
 void care_want_timeline(bool want) { (void)want; }
+static bool s_solid_on;
+static care_solid_t s_solid = { .ml = -1 };
+bool care_solid_shown(void) { return s_solid_on; }
+void care_solid_show(bool show) { s_solid_on = show; }
+void care_copy_solid(care_solid_t *out) { *out = s_solid; }
 static care_event_t s_events[40];
 static int s_event_count;
+static uint32_t s_events_generation = 1;
 int care_copy_timeline(care_event_t *out, int max, uint32_t *seen)
 {
-    if (*seen == 1) {
+    if (*seen == s_events_generation) {
         return -1;
     }
-    *seen = 1;
+    *seen = s_events_generation;
     (void)max;
     memcpy(out, s_events, sizeof(s_events[0]) * s_event_count);
     return s_event_count;
@@ -205,6 +211,7 @@ int main(int argc, char **argv)
     const ui_fonts_t fonts = {
         .huge = font(semibold, semibold_size, 150, &lv_font_montserrat_48),
         .big = font(semibold, semibold_size, 80, &lv_font_montserrat_48),
+        .mid = font(semibold, semibold_size, 60, &lv_font_montserrat_48),
         .title = font(semibold, semibold_size, 44, &lv_font_montserrat_28),
         .text = font(regular, regular_size, 34, &lv_font_montserrat_28),
         .small = font(regular, regular_size, 28, &lv_font_montserrat_28),
@@ -333,6 +340,49 @@ int main(int argc, char **argv)
     snprintf(name, sizeof(name), "%s/14-updating", out); save(name);
     s_ota = -1;
     run(1200);
+
+    /* 이유식 칸: 설정에서 켜면 아래 줄이 넷. 가장 긴 글로 좁은 칸을 확인한다 */
+    s_care = CARE_OK;
+    tap(1200, 48);
+    tap(1135, 49);                 /* 이유식 칸 켜기 */
+    tap(1150, 658);                /* 닫기 */
+    s_summary.feed.at = AGO(100);
+    s_summary.diaper.at = AGO(755);
+    s_summary.poo.at = AGO(1500);
+    s_summary.sleep = (typeof(s_summary.sleep)){ .at = AGO(700), .ended_at = AGO(659) };
+    s_generation++;
+    run(1200);
+    snprintf(name, sizeof(name), "%s/19-solid-empty", out); save(name);
+    s_solid = (care_solid_t){ .at = AGO(95), .ml = 60, .count = 2, .total = 100 };
+    s_summary.sleep = (typeof(s_summary.sleep)){ .at = AGO(80) };
+    s_summary.feed = (typeof(s_summary.feed)){ .at = AGO(12), .ml = 230, .feeding = true };
+    s_generation++;
+    run(1200);
+    snprintf(name, sizeof(name), "%s/20-solid-cards", out); save(name);
+    tap(1100, 560);                /* 이유식 칸 */
+    tap(836, 358);                 /* +5 */
+    snprintf(name, sizeof(name), "%s/21-solid-sheet", out); save(name);
+    tap(1000, 566);                /* 지금 저장 */
+    run(600);
+    snprintf(name, sizeof(name), "%s/22-solid-saved", out); save(name);
+    run(7000);
+    {
+        care_event_t *e = &s_events[s_event_count++];
+        *e = (care_event_t){ .at = AGO(30), .ml = -1, .has_value = true, .value = 60 };
+        snprintf(e->kind, sizeof(e->kind), "solid");
+        snprintf(e->id, sizeof(e->id), "id-solid");
+        snprintf(e->note, sizeof(e->note), "쌀미음");
+        s_events_generation++;
+    }
+    tap(590, 48);
+    run(1500);
+    snprintf(name, sizeof(name), "%s/23-solid-day", out); save(name);
+    tap(600, 660);                 /* 맨 아래 줄(이유식) */
+    tap(1000, 416);                /* 양 +10 */
+    snprintf(name, sizeof(name), "%s/24-solid-edit", out); save(name);
+    tap(130, 600);
+    tap(1150, 48);
+    run(1500);
 
     /* 6. 설정 */
     s_care = CARE_OK;

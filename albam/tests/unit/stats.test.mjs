@@ -14,6 +14,16 @@ const day = (d, o = {}) => ({
 const week = [1, 2, 3, 4, 5, 6].map((d) => day(d)).concat([day(7, { feed_count: 1, feed_ml: 200, diaper_total: 2, diaper_poo: 0, diaper_both: 1, nap_min: 0, night_min: 685, sleep_min: 685 })]);
 const text = (pieces) => pieces.map(([t]) => t).join('');
 
+test('이유식 카드: 큰 숫자 = 횟수, 주황 칸 = 하루 양. 값이 없는 서버(027 전)는 0', () => {
+  const days = week.map((d, i) => (i === 2 ? { ...d, solid_count: 2, solid_ml: 100 } : i === 6 ? { ...d, solid_count: 1, solid_ml: 50 } : d));
+  const { cards, foot } = buildCards(days, 'solid');
+  assert.deepEqual(cards.map((c) => `${c.big}/${c.badge}`), ['0/0', '0/0', '2/100', '0/0', '0/0', '0/0', '1/50']);
+  assert.equal(cards[2].bar, 1);
+  assert.equal(cards[6].bar, 0.5);
+  assert.equal(text(foot), '먹은 날 평균 2.0회 · 100ml · 지난 6일 중 1일');
+  assert.equal(text(buildCards(week, 'solid').foot), '지난 6일 이유식 기록 없음');
+});
+
 test('수유 카드: 큰 숫자 = 횟수, 주황 칸 = 하루 양, 막대 = 가장 많은 날 대비', () => {
   const { cards, foot, legend } = buildCards(week, 'feed');
   assert.equal(cards.length, 7);

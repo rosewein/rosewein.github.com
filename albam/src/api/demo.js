@@ -229,6 +229,8 @@ class DemoServer {
         feed_count: fake ? 4 + (seed % 2) : feeds.length,
         feed_ml: fake ? 760 + seed * 20 : feeds.reduce((s, e) => s + (e.amount_ml || 0), 0),
         feed_min: fake ? 10 + (seed % 3) : null,
+        solid_count: fake ? 1 + (seed % 2) : inDay.filter((e) => e.kind === 'solid').length,
+        solid_ml: fake ? 40 + seed * 10 : inDay.filter((e) => e.kind === 'solid').reduce((s, e) => s + (Number(e.value_num) || 0), 0),
         diaper_total: fake ? 6 + (seed % 3) : diapers.length,
         diaper_pee: fake ? 4 : diapers.filter((e) => e.detail.type === 'pee').length,
         diaper_poo: fake ? 1 + (seed % 2) : diapers.filter((e) => e.detail.type === 'poo').length,

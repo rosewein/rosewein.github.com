@@ -5,6 +5,7 @@
 typedef struct {
     const lv_font_t *huge;    /* 말풍선의 지난 시간 숫자 */
     const lv_font_t *big;     /* 칸의 지난 시간 숫자 */
+    const lv_font_t *mid;     /* 칸이 넷일 때(이유식 칸을 켬)의 지난 시간 숫자 */
     const lv_font_t *title;   /* 문구, 시계, 단위 */
     const lv_font_t *text;    /* 본문 */
     const lv_font_t *small;   /* 맨 위 줄 */

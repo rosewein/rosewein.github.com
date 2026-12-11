@@ -51,7 +51,8 @@ typedef struct {
 
 static lv_obj_t *s_home, *s_age, *s_total, *s_today, *s_clock, *s_status, *s_sprite, *s_words, *s_label, *s_bar;
 static ago_line_t s_bubble_ago;
-static card_t s_feed, s_diaper, s_sleep;
+static card_t s_feed, s_diaper, s_sleep, s_solid_card;
+static care_solid_t s_solid = { .ml = -1 };   /* 마지막 이유식, 오늘 합계 */
 static const char *volatile s_where = "home";
 static care_mood_t s_mood;
 static int s_frame;
@@ -65,7 +66,8 @@ static care_view_t s_view;
 static lv_obj_t *s_feed_sheet, *s_amount_row, *s_amount_label, *s_machine_label;
 static lv_obj_t *s_diaper_sheet, *s_confirm_sheet, *s_confirm_text;
 static lv_obj_t *s_notice, *s_notice_text, *s_undo_btn, *s_undo_label;
-static int s_amount = 200;
+static lv_obj_t *s_solid_sheet, *s_solid_row, *s_solid_label;
+static int s_amount = 200, s_solid_amount = 30;
 static bool s_busy;                   /* 서버에 보내는 중 */
 static care_action_t s_undo, s_confirming;
 static uint32_t s_undo_until, s_notice_until, s_happy_until;
@@ -216,6 +218,8 @@ static void ago_line_set(ago_line_t *line, const char *prefix, care_ago_t ago, b
 static void feed_clicked(lv_event_t *e);
 static void diaper_clicked(lv_event_t *e);
 static void sleep_clicked(lv_event_t *e);
+static void solid_clicked(lv_event_t *e);
+static void show(lv_obj_t *obj, bool on);
 static void build_record(void);
 static void tick(lv_timer_t *timer);
 static void open_day(lv_event_t *e);
@@ -227,19 +231,37 @@ static lv_obj_t *sheet(lv_obj_t *screen, lv_obj_t **cover, int w, int h, const c
 
 /* ---- 대시보드 ---- */
 
-static void card_create(card_t *card, lv_obj_t *parent, int x, lv_event_cb_t on_click)
+/* 이유식 칸은 지난 시간 대신 오늘 횟수를 크게: "2회" */
+static void count_line_set(ago_line_t *line, int count)
 {
-    card->box = panel(parent, x, 424, 400, 276);
+    char key[96], number[12];
+    snprintf(key, sizeof(key), "count|%d", count);
+    if (strcmp(key, line->key) == 0) {
+        return;
+    }
+    snprintf(line->key, sizeof(line->key), "%s", key);
+    snprintf(number, sizeof(number), "%d", count);
+    lv_span_set_text(line->prefix, "");
+    lv_span_set_text(line->num[0], number);
+    lv_span_set_text(line->unit[0], "회");
+    lv_span_set_text(line->num[1], "");
+    lv_span_set_text(line->unit[1], "");
+    lv_style_set_text_color(lv_span_get_style(line->num[0]), lv_color_hex(C_STRONG));
+    lv_style_set_text_color(lv_span_get_style(line->unit[0]), lv_color_hex(C_TEXT));
+    lv_spangroup_refresh(line->group);
+}
+
+static void card_create(card_t *card, lv_obj_t *parent, lv_event_cb_t on_click)
+{
+    card->box = panel(parent, 0, 424, 400, 276);   /* 자리와 너비는 layout_cards 가 잡는다 */
     card->title = label(card->box, F.text, C_DIM, "");
-    lv_obj_align(card->title, LV_ALIGN_TOP_LEFT, 24, 18);
     ago_line_create(&card->ago, card->box, F.big, F.title, F.title);
-    lv_obj_align(card->ago.group, LV_ALIGN_LEFT_MID, 24, 4);
     card->detail = label(card->box, F.text, C_TEXT, "");
-    lv_obj_align(card->detail, LV_ALIGN_BOTTOM_LEFT, 24, -18);
+    lv_label_set_long_mode(card->detail, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(card->detail, LV_SIZE_CONTENT);
 
     /* 누르면 기록한다. 오른쪽 위에 누르면 할 일을 적어 둔다("기록", "다 먹음", "깼어요") */
     card->hint = label(card->box, F.small, C_ACCENT, "기록");
-    lv_obj_align(card->hint, LV_ALIGN_TOP_RIGHT, -24, 22);
     lv_obj_add_flag(card->box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(card->box, lv_color_hex(C_BTN), LV_STATE_PRESSED);
     lv_obj_add_event_cb(card->box, on_click, LV_EVENT_CLICKED, NULL);
@@ -251,6 +273,33 @@ static void card_set(card_t *card, const care_card_t *view)
     set_text(card->detail, view->detail);
     ago_line_set(&card->ago, "", view->ago, view->ongoing, view->urgent);
     lv_obj_set_style_border_color(card->box, lv_color_hex(view->urgent ? C_WARN : C_LINE), 0);
+}
+
+/* 아래 줄의 칸: 보통은 수유·기저귀·잠 셋, 이유식 칸을 켜면(설정) 넷. 넷이면 칸이 좁아 글자를 한 단계 줄인다 */
+static void layout_cards(void)
+{
+    card_t *cards[] = { &s_feed, &s_diaper, &s_sleep, &s_solid_card };
+    bool four = care_solid_shown();
+    int gap = 12, w = four ? 297 : 400, pad = four ? 16 : 24;
+    show(s_solid_card.box, four);
+    for (int i = 0; i < 4; i++) {
+        card_t *c = cards[i];
+        lv_obj_set_pos(c->box, 28 + i * (w + gap), 424);
+        lv_obj_set_width(c->box, w);
+        lv_obj_set_style_text_font(c->title, four ? F.small : F.text, 0);
+        lv_obj_set_style_text_font(c->detail, four ? F.small : F.text, 0);
+        lv_obj_set_width(c->detail, four ? w - pad * 2 : LV_SIZE_CONTENT);   /* 좁은 칸에서는 긴 글이 두 줄로 */
+        lv_obj_align(c->title, LV_ALIGN_TOP_LEFT, pad, four ? 22 : 18);
+        lv_obj_align(c->hint, LV_ALIGN_TOP_RIGHT, -pad, 22);
+        lv_obj_align(c->detail, LV_ALIGN_BOTTOM_LEFT, pad, -18);
+        lv_obj_align(c->ago.group, LV_ALIGN_LEFT_MID, pad, 4);
+        lv_obj_set_style_text_font(c->ago.group, four ? F.text : F.title, 0);
+        for (int k = 0; k < 2; k++) {
+            lv_style_set_text_font(lv_span_get_style(c->ago.num[k]), four ? F.mid : F.big);
+            lv_style_set_text_font(lv_span_get_style(c->ago.unit[k]), four ? F.text : F.title);
+        }
+        lv_spangroup_refresh(c->ago.group);
+    }
 }
 
 static void open_settings(lv_event_t *e);
@@ -273,6 +322,7 @@ static void close_sheets(void)
 {
     show(s_feed_sheet, false);
     show(s_diaper_sheet, false);
+    show(s_solid_sheet, false);
     show(s_confirm_sheet, false);
     show(s_edit_sheet, false);
 }
@@ -471,6 +521,62 @@ static void feed_save(lv_event_t *e)
     record(&action);
 }
 
+/* 이유식 창: 빠른 선택 다섯 개와 ±5·±10, [지금 저장]. 무엇을 먹었는지는 폰에서 메모로 적는다 */
+static void show_solid(void)
+{
+    lv_label_set_text_fmt(s_solid_label, "%dml", s_solid_amount);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(s_solid_row); i++) {
+        lv_obj_t *b = lv_obj_get_child(s_solid_row, i);
+        bool on = (int)(intptr_t)lv_obj_get_user_data(b) == s_solid_amount;
+        lv_obj_set_style_border_color(b, lv_color_hex(on ? C_ACCENT : C_LINE), 0);
+    }
+}
+
+static void solid_quick_clicked(lv_event_t *e)
+{
+    s_solid_amount = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
+    ui_sound(UI_SOUND_TAP);
+    show_solid();
+}
+
+static void solid_step_clicked(lv_event_t *e)
+{
+    s_solid_amount = care_clamp_solid(s_solid_amount + (int)(intptr_t)lv_event_get_user_data(e));
+    ui_sound(UI_SOUND_TAP);
+    show_solid();
+}
+
+static void open_solid(void)
+{
+    int amounts[CARE_SOLID_AMOUNTS];
+    care_solid_amounts(s_solid.ml, amounts);
+    lv_obj_clean(s_solid_row);
+    for (int i = 0; i < CARE_SOLID_AMOUNTS; i++) {
+        lv_obj_t *b = button(s_solid_row, "", solid_quick_clicked, 198, 124);
+        lv_obj_set_user_data(b, (void *)(intptr_t)amounts[i]);
+        lv_obj_t *number = lv_obj_get_child(b, 0);
+        lv_obj_set_style_text_font(number, F.title, 0);
+        lv_obj_set_style_text_color(number, lv_color_hex(C_STRONG), 0);
+        lv_label_set_text_fmt(number, "%d", amounts[i]);
+    }
+    s_solid_amount = s_solid.ml > 0 ? s_solid.ml : 30;   /* 처음 값: 지난번 양 */
+    show_solid();
+    show(s_solid_sheet, true);
+}
+
+static void solid_save(lv_event_t *e)
+{
+    care_action_t action = { .kind = ACT_SOLID, .ml = s_solid_amount, .at = time(NULL) };
+    record(&action);
+}
+
+static void solid_clicked(lv_event_t *e)
+{
+    if (can_record()) {
+        open_solid();
+    }
+}
+
 static void diaper_save(lv_event_t *e)
 {
     care_action_t action = { .kind = ACT_DIAPER, .diaper = (care_diaper_t)(intptr_t)lv_event_get_user_data(e), .at = time(NULL) };
@@ -598,6 +704,25 @@ static void build_record(void)
     big_button(p, "둘 다", diaper_save, (void *)(intptr_t)DIAPER_BOTH, 642, 84, 286, 170, true);
     big_button(p, "닫기", sheet_close_clicked, NULL, 32, 284, 200, 104, false);
 
+    /* 이유식 */
+    p = sheet(s_home, &s_solid_sheet, 1120, 600, "이유식 양 · 지금");
+    s_solid_row = lv_obj_create(p);
+    lv_obj_remove_style_all(s_solid_row);
+    lv_obj_set_pos(s_solid_row, 32, 76);
+    lv_obj_set_size(s_solid_row, 1056, 124);
+    lv_obj_set_flex_flow(s_solid_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(s_solid_row, 16, 0);
+    lv_obj_remove_flag(s_solid_row, LV_OBJ_FLAG_SCROLLABLE);
+    big_button(p, "-10", solid_step_clicked, (void *)(intptr_t)-10, 32, 236, 150, 124, false);
+    big_button(p, "-5", solid_step_clicked, (void *)(intptr_t)-5, 198, 236, 170, 124, false);
+    big_button(p, "+5", solid_step_clicked, (void *)(intptr_t)5, 752, 236, 170, 124, false);
+    big_button(p, "+10", solid_step_clicked, (void *)(intptr_t)10, 938, 236, 150, 124, false);
+    s_solid_label = label(p, F.big, C_STRONG, "");
+    lv_obj_align(s_solid_label, LV_ALIGN_TOP_MID, 0, 226);
+    lv_obj_align(label(p, F.small, C_DIM, "무엇을 먹었는지는 폰에서 메모로"), LV_ALIGN_TOP_MID, 0, 322);
+    big_button(p, "닫기", sheet_close_clicked, NULL, 32, 444, 200, 124, false);
+    big_button(p, "지금 저장", solid_save, NULL, 768, 444, 320, 124, true);
+
     /* 비슷한 기록 확인 */
     p = sheet(s_home, &s_confirm_sheet, 960, 440, "확인");
     s_confirm_text = label(p, F.text, C_TEXT, "");
@@ -658,9 +783,11 @@ static void build_home(void)
     lv_obj_align(s_label, LV_ALIGN_BOTTOM_LEFT, 32, -20);
 
     /* 아래: 수유 · 기저귀 · 잠 */
-    card_create(&s_feed, s_home, 28, feed_clicked);
-    card_create(&s_diaper, s_home, 440, diaper_clicked);
-    card_create(&s_sleep, s_home, 852, sleep_clicked);
+    card_create(&s_feed, s_home, feed_clicked);
+    card_create(&s_diaper, s_home, diaper_clicked);
+    card_create(&s_sleep, s_home, sleep_clicked);
+    card_create(&s_solid_card, s_home, solid_clicked);
+    layout_cards();
     build_record();
 
     /* 새 펌웨어를 받는 동안만 보이는 막대 */
@@ -694,6 +821,14 @@ static void update_home(const net_status_t *net, care_state_t care)
     card_set(&s_feed, &v.feed);
     card_set(&s_diaper, &v.diaper);
     card_set(&s_sleep, &v.sleep);
+    if (care_solid_shown()) {
+        care_card_t solid;
+        care_copy_solid(&s_solid);
+        care_solid_card(&s_solid, time(NULL), &solid);
+        set_text(s_solid_card.title, solid.title);
+        set_text(s_solid_card.detail, solid.detail);
+        count_line_set(&s_solid_card.ago, s_solid.count);
+    }
     s_mood = v.mood;
 
     char status[64] = "";
@@ -946,6 +1081,13 @@ static void dev_changed(lv_event_t *e)
     update_dev_set(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
+/* 이유식 칸: 켜면 대시보드 아래 줄이 넷이 된다 */
+static void solid_changed(lv_event_t *e)
+{
+    care_solid_show(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    layout_cards();
+}
+
 static void check_update_clicked(lv_event_t *e)
 {
     update_check_now();
@@ -985,6 +1127,15 @@ static void build_settings(void)
     }
     lv_obj_add_event_cb(dev, dev_changed, LV_EVENT_VALUE_CHANGED, NULL);
 
+    lv_obj_set_pos(label(s_settings, F.text, C_TEXT, "이유식 칸"), 900, 28);
+    lv_obj_t *solid = lv_switch_create(s_settings);
+    lv_obj_set_pos(solid, 1090, 26);
+    lv_obj_set_size(solid, 90, 46);
+    if (care_solid_shown()) {
+        lv_obj_add_state(solid, LV_STATE_CHECKED);
+    }
+    lv_obj_add_event_cb(solid, solid_changed, LV_EVENT_VALUE_CHANGED, NULL);
+
     lv_obj_set_pos(button(s_settings, "와이파이 바꾸기", open_wifi, 320, 84), 28, 616);
     lv_obj_set_pos(button(s_settings, "로그아웃", logout_clicked, 200, 84), 368, 616);
     lv_obj_set_pos(button(s_settings, "업데이트 확인", check_update_clicked, 280, 84), 588, 616);
@@ -1021,7 +1172,7 @@ static void swiped(lv_event_t *e)
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
     lv_obj_t *on = lv_event_get_current_target(e);
     bool sheet_open = !lv_obj_has_flag(s_feed_sheet, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(s_diaper_sheet, LV_OBJ_FLAG_HIDDEN) ||
-                      !lv_obj_has_flag(s_confirm_sheet, LV_OBJ_FLAG_HIDDEN);
+                      !lv_obj_has_flag(s_confirm_sheet, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(s_solid_sheet, LV_OBJ_FLAG_HIDDEN);
     if (on == s_home && dir == LV_DIR_LEFT && !sheet_open) {
         lv_indev_wait_release(indev);   /* 민 손가락이 칸을 누른 것으로 치지 않게 */
         open_day(NULL);
@@ -1035,7 +1186,7 @@ static void swiped(lv_event_t *e)
  *   수유 200ml
  *   시각  [-10분] [-1분]  14:32  [+1분] [+10분]
  *   끝    [-10분] [-1분]  15:10  [+1분] [+10분]      (끝이 있는 기록만)
- *   양    [-10] [-30 브레짜] 200ml [+30 브레짜] [+10]  (수유만)   /  [소변] [대변] [둘 다] (기저귀만)
+ *   양    [-10] [-30 브레짜] 200ml [+30 브레짜] [+10]  (수유·이유식)   /  [소변] [대변] [둘 다] (기저귀만)
  *   [닫기]            [지우기]            [저장]
  * 웹앱의 고치는 창(late-entry.js 의 openEdit)과 같은 서버 함수(care_update_event, care_cancel_event)를 쓴다. */
 
@@ -1052,8 +1203,8 @@ static void show_edit(void)
         care_clock_on(s_edit.ended_at, now, false, when, sizeof(when));
         set_text(s_edit_end, when);
     }
-    bool feed = !strcmp(s_edit.kind, "feed"), diaper = !strcmp(s_edit.kind, "diaper");
-    show(s_edit_amount_row, feed);
+    bool feed = !strcmp(s_edit.kind, "feed"), diaper = !strcmp(s_edit.kind, "diaper"), solid = !strcmp(s_edit.kind, "solid");
+    show(s_edit_amount_row, feed || solid);
     show(s_edit_diaper_row, diaper);
     /* 끝 시각 줄이 없으면 그 자리로 올린다 */
     lv_obj_set_y(s_edit_amount_row, s_edit.ended_at ? 316 : 200);
@@ -1067,6 +1218,9 @@ static void show_edit(void)
             snprintf(text, sizeof(text), "브레짜 칸 아님");
         }
         set_text(s_edit_machine, text);
+    } else if (solid) {
+        lv_label_set_text_fmt(s_edit_amount, "%dml", s_edit.ml);
+        set_text(s_edit_machine, "");
     }
     for (int type = DIAPER_PEE; type <= DIAPER_BOTH; type++) {
         lv_obj_set_style_border_color(s_edit_diaper[type], lv_color_hex(type == (int)s_edit.diaper ? C_ACCENT : C_LINE), 0);
@@ -1082,6 +1236,9 @@ static void row_clicked(lv_event_t *e)
     }
     ui_sound(UI_SOUND_TAP);
     s_edit = s_events[index];
+    if (!strcmp(s_edit.kind, "solid")) {       /* 이유식 양은 숫자 기록 칸에 온다. 창에서는 ml 로 다룬다 */
+        s_edit.ml = s_edit.has_value ? (int)(s_edit.value + 0.5) : 30;
+    }
     s_delete_armed_until = 0;
     show_edit();
     show(s_edit_sheet, true);
@@ -1113,7 +1270,13 @@ static void edit_time_clicked(lv_event_t *e)
 static void edit_amount_clicked(lv_event_t *e)
 {
     int step = (int)(intptr_t)lv_event_get_user_data(e);
-    s_edit.ml = care_clamp_amount(step == 30 || step == -30 ? care_step_machine(s_edit.ml, step) : s_edit.ml + step);
+    if (!strcmp(s_edit.kind, "solid")) {       /* 이유식은 브레짜 칸과 상관없이 그대로 더하고 뺀다 */
+        s_edit.ml = care_clamp_solid(s_edit.ml + step);
+        s_edit.value = s_edit.ml;
+        s_edit.has_value = true;
+    } else {
+        s_edit.ml = care_clamp_amount(step == 30 || step == -30 ? care_step_machine(s_edit.ml, step) : s_edit.ml + step);
+    }
     ui_sound(UI_SOUND_TAP);
     show_edit();
 }
@@ -1129,7 +1292,7 @@ static void edit_save(lv_event_t *e)
 {
     care_action_t action = { .kind = ACT_EDIT, .at = s_edit.at, .ended_at = s_edit.ended_at, .ml = s_edit.ml, .diaper = s_edit.diaper,
                              .of = !strcmp(s_edit.kind, "feed") ? ACT_FEED : !strcmp(s_edit.kind, "diaper") ? ACT_DIAPER
-                                   : !strcmp(s_edit.kind, "sleep") ? ACT_SLEEP_START : ACT_NONE };
+                                   : !strcmp(s_edit.kind, "sleep") ? ACT_SLEEP_START : !strcmp(s_edit.kind, "solid") ? ACT_SOLID : ACT_NONE };
     snprintf(action.id, sizeof(action.id), "%s", s_edit.id);
     record(&action);
 }
@@ -1233,7 +1396,10 @@ static void update_day(void)
     localtime_r(&now, &t);
     snprintf(title, sizeof(title), "오늘 기록 (%d/%d)", t.tm_mon + 1, t.tm_mday);
     set_text(s_day_title, title);
-    set_text(s_day_total, s_view.total);
+    char total[112], solid[48];
+    care_solid_total(&s_solid, solid, sizeof(solid));
+    snprintf(total, sizeof(total), "%s%s%s", s_view.total, solid[0] ? " · " : "", solid);
+    set_text(s_day_total, total);
 
     int32_t scroll = lv_obj_get_scroll_y(s_day_list);
     bool at_end = lv_obj_get_scroll_bottom(s_day_list) <= 4;
