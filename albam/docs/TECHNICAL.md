@@ -136,10 +136,11 @@ albam/
 │  ├─ main.js              시작점: 요약 받기, 저장 공통 흐름(save·finishFeed·wake), 로그인
 │  ├─ home.js              카드(지난 시간·마지막 기록·바로 저장), 더 넣기 버튼, 다가오는 일정
 │  ├─ entry.js             넣기·고치기 창(종류의 모양을 따름). checkForm()·buildEvent()·buildPatch() 는 순수 함수
-│  ├─ stats.js             통계 쪽: 날짜별 막대와 평균, 성장곡선. summarize()·gapsByPeriod()·growthChart()·ageText() 는 순수 함수
+│  ├─ stats.js             통계 쪽: 주간 시간표, 날짜별 막대와 평균, 성장곡선. weekPattern()·summarize()·gapsByPeriod()·growthChart()·ageText() 는 순수 함수
 │  ├─ settings.js          설정 쪽: 일정, 문구 모아 보기, 더 넣기 버튼, 로그아웃. parseItems()·buildAppointment()·vaccineEvents() 는 순수 함수
 │  ├─ records.js           기록 쪽: 날짜 넘기기, 그날 합계, 줄을 누르면 고치기. describeRow()·daySummary() 는 순수 함수
 │  ├─ phrases.js           자주 쓰는 문구: 버튼 줄, 더하기·지우기 창. toggleMemo() 는 순수 함수
+│  ├─ push.js              새 기록 알림 켜기·끄기(웹 푸시 구독). pushSupport()·subscriptionRow() 는 순수 함수
 │  └─ notice.js            아래 알림 막대: 저장됨 + [취소 n]
 ├─ supabase/
 │  ├─ 001_care_schema.sql   표·권한·함수 (여러 번 실행해도 안전)
@@ -162,6 +163,13 @@ albam/
 │  ├─ 018_record_type_settings.sql  더 넣기 버튼 보임·순서, 일정 목록 care_appointments()(개인 폰 화면의 설정 쪽)
 │  ├─ 019_vaccines.sql      맞은 예방접종 모아 읽기 care_vaccines()(예방접종 일정표)
 │  ├─ 020_checkups.sql      기록 종류 영유아검진(checkup), care_vaccines() 에 받은 검진
+│  ├─ 021_device_log.sql    보드(펌웨어) 상태 기록 care_device_log
+│  ├─ 022_watch_sleep.sql   워치에서 잠 넣기 care_watch_sleep()(워치 열쇠, 로그인 없이). 설정은 docs/WATCH.md
+│  ├─ 023_watch_record.sql  워치에서 수유·기저귀 넣기 care_watch_record()(022 의 열쇠)
+│  ├─ 024_push.sql          새 기록 알림: 구독 표, care_events 트리거, care_push_*(). 설명은 docs/PUSH.md
+│  ├─ 025_watch_menu.sql    워치 메뉴를 서버가 내려준다 care_watch_menu() · care_watch_do()
+│  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
+│  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -197,7 +205,7 @@ albam/
 | amount_ml | int, null | 수유량. 0~1000 |
 | detail | jsonb | 종류별 세부. 기저귀는 `{"type": "pee"\|"poo"\|"both"}` |
 | chore_id | uuid, null | `care_chores` 참조 (2단계) |
-| source | text | `living_room_touch`, `living_room_voice`, `phone`, `import` |
+| source | text | `living_room_touch`, `living_room_voice`, `phone`, `import`, `watch`(022) |
 | recorded_by | uuid, null | 넣은 사람(`auth.uid()`). 화면에는 띄우지 않는다 |
 | voice_text | text, null | 음성 원문 |
 | deleted_at | timestamptz, null | 취소 표시 |
@@ -283,6 +291,17 @@ flowchart TD
 
 **`care_set_sleep_end(p_id uuid, p_ended_at timestamptz) → jsonb`** (004): 자는 중인 잠(끝 없이 넣은 잠)에 끝을 넣는다. `null`이면 끝을 지워 다시 자는 중으로(깼어요를 잘못 눌렀을 때).
 결과 `{"status":"saved","id":…,"ended_at":…}` / `not_found`. 끝이 시작보다 앞이거나 5분 넘는 미래면 오류 `22023`. 요약의 `last_sleep.ended_at`이 `null`이면 화면은 "자는 중"으로 그린다.
+
+**`care_watch_sleep(p_key text, p_action text) → jsonb`** (022): 애플워치 단축어가 **로그인 없이** 부른다([WATCH.md](WATCH.md)). `p_key`는 워치 열쇠(`care_watch_keys`에 sha256만 둠, `care_watch_key_new()`로 SQL Editor에서 만듦), `p_action`은 `sleep`/`wake`/`toggle`.
+결과 `{"status":"saved"|"already"|"denied","message":"잠들었어요 21:32"}`. 시각은 서버의 지금, `source = watch`. 이미 자는 중이면 또 넣지 않는다(`already`). 열쇠로는 이 함수만 된다.
+
+**`care_watch_record(p_key text, p_kind text, p_type text, p_ml int) → jsonb`** (023): 같은 워치 열쇠로 수유(`feed`, `p_ml` 10~500, 비우면 지난번 양)·기저귀(`diaper`, `p_type` = `pee`/`poo`/`both`)를 지금 시각으로 넣는다.
+결과는 022 와 같은 꼴. 2분 안에 같은 종류가 있으면 넣지 않는다(`already`, "방금 넣었어요").
+
+**`care_watch_menu(p_key) → jsonb`**, **`care_watch_do(p_key, p_do) → jsonb`** (025): 워치 단축어 하나가 쓰는 목록(`{"items":[{label, code}]}`)과 고른 것 넣기(`p_do` 는 code 나 label). Edge Function `care-watch` 가 감싸서 목록은 글자 배열로, 결과는 글자 그대로 돌려준다.
+
+**새 기록 알림** (024, [PUSH.md](PUSH.md)): 화면은 `care_push_public_key()`(서버 공개 열쇠), `care_push_subscribe(p)`(`{endpoint, p256dh, auth, label}`, 같은 주소면 고침), `care_push_unsubscribe(p_endpoint)`, `care_push_test(p_endpoint)`(이 기기로 시험 알림)를 부른다. 가족만.
+Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·구독·열쇠), `care_push_set_keys()`, `care_push_done()`을 부른다. 로그인 없이 부르고 `p_secret` 이 맞아야 한다.
 
 **`care_update_event(p jsonb) → jsonb`** (006): 기록 고치기.
 
@@ -606,6 +625,9 @@ flowchart TD
   - 지난 수유에 문구를 붙이는 것도 여기서 한다. 메모를 비우면 `detail.memo = ''`를 보낸다(서버는 detail 을 합치므로).
   - 끝 시각은 시작과 같은 분이어도 받는다(1분 안에 끝낸 기록을 고칠 때 막히지 않게).
 - **통계 쪽**(`m/stats.js`): 아래 탭 [통계]. [수유] [기저귀] [잠]은 `care_stats(n + 1)`로 받은 날짜별 막대(7·30·90일)와 평균이다. 오늘은 아직 안 끝난 날이라 평균에서 빼고 막대만 주황으로 그린다. 막대를 누르면 그날 기록 쪽으로 간다.
+  - **[패턴]**(처음 열리는 탭): 한 주 시간표. 하루가 한 줄(위 = 하루의 시작, 아래 = 끝)이고 오늘이 맨 오른쪽이다. 잠은 보라 덩어리, 수유는 주황 줄(끝을 넣었으면 그만큼 두껍게), 기저귀는 오른쪽 짧은 초록 줄, 대변이 있는 기저귀(대변, 소변+대변)는 테 두른 갈색 점, 목욕은 왼쪽 하늘색 줄. 위의 종류 버튼으로 켜고 끄고(`localStorage`의 `albam.m.patternHidden`), ◀ ▶ 로 7일씩 넘긴다. 날짜를 누르면 그날 기록 쪽으로 간다.
+    - `care_day(날짜)`를 날마다 한 번씩(7번) 받아 `weekPattern()`(순수 함수)이 % 좌표로 바꾼다. 자정을 넘는 잠은 날마다 그날 몫만 잘라 그리고, 자는 중이면 지금까지 그린다. 새 SQL 은 없다.
+    - 미리 보기(`?demo`)는 기록이 없는 최근 6일을 예시 하루로 채운다(저장하지 않음. 그 줄은 고칠 수 없다).
   - 수유: 하루 양·횟수, 한 번 양, 한 번 걸린 시간(끝을 넣은 수유만), 시간대별 수유 간격의 가운데 값(요약의 `feed_gaps`, 최근 14일, 그 시간대 기록이 3개 이상일 때).
   - 기저귀: 하루 횟수, 대변 있는 횟수, 대변 없는 날 수. 잠: 하루 잠, 밤잠·낮잠(밤잠은 깨는 날에 세는 `care_stats`의 규칙 그대로).
   - **[성장]**: `care_measures()`의 체중·키를 WHO 또래 줄(백분위 3·15·50·85·97) 위에 그린다. 주황 점은 기본 나이(생일부터), 파란 빈 점은 교정 나이(예정일부터, 예정일 전에 잰 값은 뺌). 아래에 마지막 측정의 백분위를 기본·교정 나란히 보여 준다. 나이 글은 화면의 나이 줄과 같은 방식(`ageText`).

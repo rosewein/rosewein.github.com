@@ -12,6 +12,7 @@ export async function createFakeSupabase(context) {
   let offline = false;
   let tokenNo = 0;
   let feedAmounts = [200, 230, 270];
+  const push = { subs: new Map(), tests: [] };
 
   const live = () => events.filter((e) => !e.deleted).sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
 
@@ -114,6 +115,17 @@ export async function createFakeSupabase(context) {
         if (e) e.deleted = true;
         return reply(200, { status: e ? 'cancelled' : 'not_found', id: body.p_id });
       }
+      // 새 기록 알림(024): 부른 것을 적어 둔다
+      case '/rest/v1/rpc/care_push_public_key':
+        return reply(200, 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A');
+      case '/rest/v1/rpc/care_push_subscribe':
+        push.subs.set(body.p.endpoint, body.p);
+        return reply(200, { status: 'saved' });
+      case '/rest/v1/rpc/care_push_unsubscribe':
+        return reply(200, { status: push.subs.delete(body.p_endpoint) ? 'removed' : 'not_found' });
+      case '/rest/v1/rpc/care_push_test':
+        push.tests.push(body.p_endpoint);
+        return reply(200, { status: push.subs.has(body.p_endpoint) ? 'sent' : 'not_found' });
       default: return reply(404, { message: 'not found' });
     }
   });
@@ -123,6 +135,7 @@ export async function createFakeSupabase(context) {
     password: PASSWORD,
     events,
     calls,
+    push,
     get feedAmounts() { return feedAmounts; },
     async goOffline() { offline = true; await context.setOffline(true); },
     async goOnline() { offline = false; await context.setOffline(false); },

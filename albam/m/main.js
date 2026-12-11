@@ -21,6 +21,7 @@ import { setupEntry } from './entry.js';
 import { setupRecords } from './records.js';
 import { setupStats } from './stats.js';
 import { setupSettings } from './settings.js';
+import { setupPush } from './push.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const IGNORE_SKEW_MS = 5000;
@@ -58,6 +59,7 @@ function main() {
   const stats = setupStats(ctx);
   ctx.refresh = () => refresh();
   ctx.notify = (text, tone) => notice.show(text, tone);
+  ctx.push = setupPush(ctx);
   const settings = setupSettings(ctx);
 
   // ── 쪽 바꾸기(아래 탭) ──
@@ -228,6 +230,7 @@ function main() {
     ctx.measures.load();
     ctx.phrases.load();
     ctx.upcoming.load().then(render);
+    ctx.push.sync();
   }
 
   // ── 주기 작업 ──

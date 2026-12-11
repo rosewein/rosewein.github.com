@@ -33,7 +33,7 @@ const DEFAULT_DUP_WINDOW_MIN = 10;
  * @property {string} day   YYYY-MM-DD(서울)
  * @property {number} feed_count
  * @property {number} feed_ml
- * @property {number} [solid_count]  이유식 횟수(supabase/023 부터)
+ * @property {number} [solid_count]  이유식 횟수(supabase/027 부터)
  * @property {number} [solid_ml]     이유식 양
  * @property {number} diaper_total
  * @property {number} diaper_pee
@@ -242,6 +242,11 @@ export function createApi(cfg, { transport, storage = STORAGE.real } = {}) {
     cancelAppointment: (id) => rest.rpc('care_cancel_appointment', { p_id: id }),
     showRecordType: (key, show) => rest.rpc('care_show_record_type', { p_key: key, p_show: show }),
     orderRecordTypes: (keys) => rest.rpc('care_order_record_types', { p_keys: keys }),
+    // 새 기록 알림(024): 서버 공개 열쇠, 이 기기의 구독 넣기·빼기, 시험 알림. 연결돼 있을 때만
+    pushKey: () => rest.rpc('care_push_public_key', {}),
+    pushSubscribe: (row) => rest.rpc('care_push_subscribe', { p: row }),
+    pushUnsubscribe: (endpoint) => rest.rpc('care_push_unsubscribe', { p_endpoint: endpoint }),
+    pushTest: (endpoint) => rest.rpc('care_push_test', { p_endpoint: endpoint }),
 
     async updateEvent(id, patch) {
       const iso = (d) => (d instanceof Date ? d.toISOString() : d);

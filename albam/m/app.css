@@ -103,12 +103,14 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .warnBtn { border-color: var(--warn); color: var(--warn); font-size: 13px; }
 
 /* 통계 쪽: 고르는 줄, 막대, 칸 */
-#statGrowth, #statDays { display: flex; flex-direction: column; gap: 12px; }
+#statGrowth, #statDays, #statPattern { display: flex; flex-direction: column; gap: 12px; }
 #statGrowth > .row { align-items: stretch; }
 .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.seg.five button { font-size: 14px; padding: 0; }
+.seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.seg.five button { padding: 0; letter-spacing: -0.04em; }
+.seg.six { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.seg.six button { padding: 0; font-size: 14px; letter-spacing: -0.04em; }
 #growthKinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seg button { height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; }
 .seg button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -126,6 +128,42 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .gap .val { font-size: 14px; }
 .gap .track { display: block; height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
 .gap .track .fill { display: block; height: 100%; border-radius: 5px; background: var(--line-hi); }
+
+/* 주간 시간표: 왼쪽 시각 눈금 + 하루 한 줄씩 일곱 줄. 종류는 색만이 아니라 모양도 다르다
+ * (잠 = 덩어리, 수유 = 가로 줄, 기저귀 = 오른쪽 짧은 줄, 대변 = 테 두른 동그란 점, 목욕 = 왼쪽 짧은 줄) */
+:root { --sleep: #7d79c9; --bath: #6fc3ee; --poo: #8a5526; --pat-h: 456px; }
+body.light { --sleep: #7773c4; --bath: #2f86bd; }
+#patHead .btn { width: 48px; padding: 0; font-weight: 400; }
+#patTitle { font-size: 18px; }
+#patSub { min-height: 17px; }
+.chip.pat { padding: 0 9px; font-size: 13px; display: flex; align-items: center; gap: 5px; color: var(--dim); }
+.chip.pat.on { background: var(--bg); border-color: var(--line-hi); color: var(--text); font-weight: 400; }
+.chip.pat i { width: 12px; height: 12px; border-radius: 3px; background: var(--line); }
+.chip.pat.on .sleep { background: var(--sleep); }
+.chip.pat.on .feed { background: var(--accent); }
+.chip.pat.on .diaper { background: var(--ok); }
+.chip.pat.on .bath { background: var(--bath); }
+.chip.pat.on .poo { background: var(--poo); border: 1.5px solid var(--strong); border-radius: 50%; }
+.chip.pat .poo { border-radius: 50%; }
+#patKinds { gap: 5px; }
+#patGrid { display: grid; grid-template-columns: 20px repeat(7, minmax(0, 1fr)); gap: 3px; padding-top: 6px; align-items: start; }
+.patAxis { position: relative; height: var(--pat-h); }
+.patAxis span { position: absolute; right: 2px; transform: translateY(-50%); font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.patDay { min-width: 0; display: flex; flex-direction: column; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: var(--dim); }
+.patCol {
+  position: relative; display: block; height: var(--pat-h); overflow: hidden; border-radius: 4px;
+  background: var(--bg) repeating-linear-gradient(to bottom, var(--line) 0, var(--line) 1px, transparent 1px, transparent 12.5%);
+}
+.patCol i { position: absolute; left: 0; right: 0; }
+.patCol .sleep { background: var(--sleep); min-height: 1px; }
+.patCol .feed { background: var(--accent); min-height: 3px; }
+.patCol .bath { background: var(--bath); min-height: 3px; right: 45%; }
+.patCol .diaper { background: var(--ok); height: 3px; left: 62%; }
+.patCol .poo { left: auto; right: 2px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--poo); border: 1.5px solid var(--strong); }
+.patCol .now { height: 0; border-top: 1px dashed var(--strong); }
+.patLabel { display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 1.25; }
+.patLabel b { font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.patDay.today .patLabel, .patDay.today .patLabel b { color: var(--accent); }
 
 /* 성장곡선: 또래 줄은 회색, 기본 나이는 주황 점, 교정 나이는 파란 빈 점(색만이 아니라 모양도 다르게) */
 :root { --corrected: #8fa6e0; }

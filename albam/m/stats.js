@@ -7,9 +7,14 @@
 //
 // 숫자는 care_stats()(supabase/003, 최대 92일)가 센다. 날짜 규칙은 베이비타임과 같다(밤잠은 깨는 날).
 // 성장은 care_measures()(014)의 기록을 WHO 기준(src/growth.js)에 얹는다.
+//
+//   [패턴]  ◀  12월 2일 – 8일  ▶          ← 한 주 시간표: 하루가 한 줄(위 = 하루의 시작, 아래 = 끝)
+//   잠은 보라 덩어리, 수유는 주황 줄, 기저귀는 오른쪽 짧은 초록 줄, 대변은 갈색 점, 목욕은 하늘색 줄. 날짜를 누르면 그날 기록으로
+//   기록은 care_day()(017)를 날마다 한 번씩(7번) 받는다. 그래서 지난 주로 얼마든지 넘어간다.
 
 import { formatDuration } from '../src/time.js';
 import { curve, growthAt, daysSince, formatPercentile, DAYS_PER_MONTH } from '../src/growth.js';
+import { dayKey, addDays } from './records.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -20,6 +25,60 @@ const median = (list) => { const s = [...list].sort((a, b) => a - b); const m = 
 const poo = (d) => d.diaper_poo + d.diaper_both;
 const PERCENTILES = [3, 15, 50, 85, 97];
 const SVG = 'http://www.w3.org/2000/svg';
+const WEEK = 7;
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+const HIDDEN_KEY = 'albam.m.patternHidden';
+/** 주간 시간표에 그리는 종류. 앞의 것이 밑에 깔린다(잠 위에 수유·기저귀가 보이게).
+ *  대변이 있는 기저귀(대변, 소변+대변)는 'poo' 로 따로 그린다: 짧은 줄이 아니라 동그란 점 */
+export const PATTERN_KINDS = [
+  { key: 'sleep', label: '잠' },
+  { key: 'bath', label: '목욕' },
+  { key: 'feed', label: '수유' },
+  { key: 'diaper', label: '기저귀' },
+  { key: 'poo', label: '대변' },
+];
+
+/**
+ * 주간 시간표의 좌표(순수 함수). 하루가 한 줄이고 top·height 는 그 하루(from~to)에서의 %.
+ * 자정을 넘는 잠은 날마다 그날 몫만 잘라 그린다(care_day 가 전날 잠든 잠도 준다). 자는 중·먹는 중이면 지금까지.
+ * @param {{day: string, from: string, to: string, events: object[]}[]} days  care_day() 결과(날짜 오름차순)
+ * @param {Date} now
+ * @returns {{day: string, date: number, weekday: string, today: boolean, now: number|null, marks: {kind: string, top: number, height: number}[]}[]}
+ */
+export function weekPattern(days, now) {
+  const order = PATTERN_KINDS.map((k) => k.key);
+  const today = dayKeyAt(days, now);
+  return days.map((d) => {
+    const from = new Date(d.from).getTime();
+    const to = new Date(d.to).getTime();
+    const span = to - from;
+    const until = Math.min(to, now.getTime());
+    const marks = [];
+    for (const e of d.events) {
+      const kind = e.kind === 'diaper' && (e.type === 'poo' || e.type === 'both') ? 'poo' : e.kind;
+      if (!order.includes(kind)) continue;
+      const a = new Date(e.at).getTime();
+      const b = e.ended_at ? new Date(e.ended_at).getTime() : (e.kind === 'sleep' || e.feeding) ? until : a;
+      const s = Math.max(a, from);
+      const t = Math.min(b, to);
+      if (s >= to || t < s) continue;
+      marks.push({ kind, top: ((s - from) / span) * 100, height: ((t - s) / span) * 100 });
+    }
+    marks.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || x.top - y.top);
+    const [y, m, dd] = d.day.split('-').map(Number);
+    const isToday = d.day === today;
+    return { day: d.day, date: dd, weekday: WEEKDAY[new Date(y, m - 1, dd).getDay()], today: isToday, now: isToday ? ((now.getTime() - from) / span) * 100 : null, marks };
+  });
+}
+/** 지금이 들어 있는 날(하루 끊는 시각이 자정이 아닐 수 있어 from~to 로 찾는다) */
+const dayKeyAt = (days, now) => days.find((d) => now >= new Date(d.from) && now < new Date(d.to))?.day ?? null;
+
+/** 한 주의 제목 "12월 2일 – 8일", 달이 바뀌면 "11월 28일 – 12월 4일"(순수 함수) */
+export function weekTitle(first, last) {
+  const [, m1, d1] = first.split('-').map(Number);
+  const [, m2, d2] = last.split('-').map(Number);
+  return `${m1}월 ${d1}일 – ${m1 === m2 ? '' : `${m2}월 `}${d2}일`;
+}
 
 /**
  * 항목마다: 막대 값, 큰 글, 아래 칸들(순수 함수)
@@ -47,7 +106,7 @@ export function summarize(metric, days) {
     };
   }
   if (metric === 'solid') {
-    // 이유식은 횟수가 먼저다(막대 = 하루 횟수). 023 을 안 돌린 서버는 값이 없어 0 으로 본다
+    // 이유식은 횟수가 먼저다(막대 = 하루 횟수). 027 을 안 돌린 서버는 값이 없어 0 으로 본다
     const n = (d) => d.solid_count || 0;
     const ate = past.filter((d) => n(d) > 0);
     const bars = bar(n, (d) => `${n(d)}회 · ${d.solid_ml || 0}ml`);
@@ -149,20 +208,85 @@ export function ageText(from, at) {
 
 /** @param {{api: object, cfg: object, state: {summary: object|null}, now: () => Date, openDay: (day: string) => void, openEntry: (kind: string) => void}} ctx */
 export function setupStats(ctx) {
-  let metric = 'feed';
+  let metric = 'pattern';
   let range = 7;
   let growthKind = 'weight';
   let days = null;
   let measures = null;
   let seq = 0;
+  let weekEnd = null;   // 시간표의 마지막 날. null = 오늘
+  let week = null;
+  let hidden = new Set();
+  try { hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')); } catch (e) { /* 없어도 됨 */ }
+  const today = () => dayKey(ctx.now());
 
   function renderTabs() {
     for (const b of document.querySelectorAll('#statTabs [data-metric]')) b.classList.toggle('on', b.dataset.metric === metric);
     for (const b of document.querySelectorAll('#statRange [data-days]')) b.classList.toggle('on', Number(b.dataset.days) === range);
     for (const b of document.querySelectorAll('#growthKinds [data-kind]')) b.classList.toggle('on', b.dataset.kind === growthKind);
-    $('#statRange').hidden = metric === 'growth';
-    $('#statDays').hidden = metric === 'growth';
+    const days = metric !== 'growth' && metric !== 'pattern';
+    $('#statRange').hidden = !days;
+    $('#statDays').hidden = !days;
     $('#statGrowth').hidden = metric !== 'growth';
+    $('#statPattern').hidden = metric !== 'pattern';
+  }
+
+  function renderPatternHead() {
+    const end = weekEnd ?? today();
+    $('#patTitle').textContent = weekTitle(addDays(end, -(WEEK - 1)), end);
+    $('#patSub').textContent = end === today() ? '최근 7일' : '';
+    $('#patNext').disabled = end >= today();
+    $('#patKinds').replaceChildren(...PATTERN_KINDS.map((k) => {
+      const b = el('button', `chip pat${hidden.has(k.key) ? '' : ' on'}`);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(!hidden.has(k.key)));
+      b.append(el('i', k.key), k.label);
+      b.addEventListener('click', () => {
+        if (hidden.has(k.key)) hidden.delete(k.key); else hidden.add(k.key);
+        try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch (e) { /* 다음에 다시 고르면 됨 */ }
+        renderPatternHead(); renderPattern();
+      });
+      return b;
+    }));
+  }
+
+  function renderPattern() {
+    const grid = $('#patGrid');
+    if (!week) { grid.replaceChildren(); return; }
+    const startHour = new Date(week[0].from).getHours();
+    const axis = el('div', 'patAxis');
+    for (let i = 0; i <= 8; i += 1) {
+      const t = el('span', '', String((startHour + i * 3) % 24).padStart(2, '0'));
+      t.style.top = `${(i / 8) * 100}%`;
+      axis.append(t);
+    }
+    grid.replaceChildren(axis, ...weekPattern(week, ctx.now()).map((d) => {
+      const btn = el('button', `patDay${d.today ? ' today' : ''}`);
+      btn.type = 'button';
+      btn.setAttribute('aria-label', `${d.day.slice(5).replace('-', '/')} ${d.weekday}요일 기록 보기`);
+      const col = el('span', 'patCol');
+      for (const m of d.marks) {
+        if (hidden.has(m.kind)) continue;
+        const i = el('i', m.kind);
+        i.style.top = `${m.top.toFixed(2)}%`;
+        if (m.height > 0) i.style.height = `${m.height.toFixed(2)}%`;
+        col.append(i);
+      }
+      if (d.now != null) { const n = el('i', 'now'); n.style.top = `${d.now.toFixed(2)}%`; col.append(n); }
+      const label = el('span', 'patLabel');
+      label.append(el('b', '', String(d.date)), el('span', '', d.weekday));
+      btn.append(col, label);
+      btn.addEventListener('click', () => ctx.openDay(d.day));
+      return btn;
+    }));
+  }
+
+  function goWeek(n) {
+    const next = addDays(weekEnd ?? today(), n * WEEK);
+    weekEnd = next >= today() ? null : next;
+    week = null;
+    renderPattern();
+    load();
   }
 
   const card = (c) => { const n = el('div', 'stat'); n.append(el('div', 'hint', c.label), el('div', 'val', c.value), el('div', 'hint', c.hint)); return n; };
@@ -252,7 +376,14 @@ export function setupStats(ctx) {
     const mine = ++seq;
     $('#statMsg').textContent = '';
     try {
-      if (metric === 'growth') {
+      if (metric === 'pattern') {
+        renderPatternHead();
+        const end = weekEnd ?? today();
+        const got = await Promise.all(Array.from({ length: WEEK }, (_, i) => ctx.api.getDay(addDays(end, i - (WEEK - 1)))));
+        if (mine !== seq) return;
+        week = got;
+        renderPattern();
+      } else if (metric === 'growth') {
         const got = await ctx.api.getMeasures();
         if (mine !== seq) return;
         measures = got;
@@ -272,6 +403,8 @@ export function setupStats(ctx) {
   for (const b of document.querySelectorAll('#statTabs [data-metric]')) b.addEventListener('click', () => { metric = b.dataset.metric; load(); });
   for (const b of document.querySelectorAll('#statRange [data-days]')) b.addEventListener('click', () => { range = Number(b.dataset.days); load(); });
   for (const b of document.querySelectorAll('#growthKinds [data-kind]')) b.addEventListener('click', () => { growthKind = b.dataset.kind; renderTabs(); renderGrowth(); });
+  $('#patPrev').addEventListener('click', () => goWeek(-1));
+  $('#patNext').addEventListener('click', () => goWeek(1));
   $('#growthAdd').addEventListener('click', () => ctx.openEntry(growthKind));
 
   return { show: load, reload: load };

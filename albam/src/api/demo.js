@@ -44,6 +44,21 @@ function sampleEvents() {
   ];
 }
 
+/** 지난날의 예시 하루(통계의 주간 시간표를 미리 볼 때). 기록이 없는 최근 6일에만 쓰고 저장하지 않는다 */
+function sampleDay(from) {
+  const seed = (from.getDate() * 37) % 7;
+  const at = (h, m = 0) => new Date(from.getTime() + (h * 60 + m + seed * 4) * 60000).toISOString();
+  const ev = (kind, h, m, extra = {}) => ({ id: `demo-${from.getDate()}-${kind}-${h}`, kind, occurred_at: at(h, m), detail: {}, ...extra });
+  return [
+    ev('sleep', -3, 30, { ended_at: at(6, 10) }),
+    ...[[6, 20], [10, 0], [13, 40], [17, 10], [19, 50]].map(([h, m]) => ev('feed', h, m, { amount_ml: 200, ended_at: at(h, m + 12) })),
+    ...[[6, 40, 'pee'], [9, 10, 'poo'], [12, 30, 'pee'], [15, 20, 'pee'], [18, 0, 'both'], [20, 5, 'pee']].map(([h, m, type]) => ev('diaper', h, m, { detail: { type } })),
+    ev('sleep', 8, 0, { ended_at: at(9, 0) }), ev('sleep', 11, 30, { ended_at: at(13, 10) }), ev('sleep', 15, 40, { ended_at: at(16, 30) }),
+    ev('bath', 19, 20, { ended_at: at(19, 35) }),
+    ev('sleep', 20, 30, { ended_at: at(30, 10) }),
+  ].sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+}
+
 /** Supabase 함수 세 개를 흉내 내는 가짜 서버. 기기가 오프라인이면 NetworkError 를 던진다 */
 class DemoServer {
   configured = true;
@@ -249,7 +264,9 @@ class DemoServer {
       if (at >= from && at < to) return true;
       return e.kind === 'sleep' && at < from && at >= new Date(from.getTime() - 86400000) && (!e.ended_at || new Date(e.ended_at) > from);
     };
-    const events = this.live().filter(inDay).reverse().map((e) => ({ id: e.id, kind: e.kind, at: e.occurred_at, ended_at: e.ended_at ?? null,
+    const real = this.live().filter(inDay).reverse();
+    const ago = Math.round((new Date(new Date().setHours(0, 0, 0, 0)) - from) / 86400000);
+    const events = (real.length || ago < 1 || ago > 6 ? real : sampleDay(from)).map((e) => ({ id: e.id, kind: e.kind, at: e.occurred_at, ended_at: e.ended_at ?? null,
       ml: e.amount_ml ?? null, value: e.value_num ?? null, type: e.detail?.type ?? null, memo: e.detail?.memo ?? null, feeding: !!e.detail?.feeding, detail: e.detail || {} }));
     const pad = (n) => String(n).padStart(2, '0');
     return { day: `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`, from: from.toISOString(), to: to.toISOString(), events };

@@ -60,7 +60,7 @@ export function vaccineEvents(a, now) {
 
 /**
  * @param {{api: object, now: () => Date, refresh: () => Promise<void>, notify: (text: string, tone?: string) => void,
- *          phrases: {of: Function, manage: Function, labelOf: Function}, upcoming: {load: Function},
+ *          phrases: {of: Function, manage: Function, labelOf: Function}, upcoming: {load: Function}, push: {render: Function, disable: Function},
  *          openEntry: (kind: string, opts?: {memo?: string}) => void}} ctx
  */
 export function setupSettings(ctx) {
@@ -268,8 +268,10 @@ export function setupSettings(ctx) {
     renderTypes();
     $('#account').textContent = ctx.api.demo ? '미리 보기(가짜 데이터)' : ctx.api.email();
     $('#logout').hidden = !!ctx.api.demo;
+    ctx.push.render();
   }
-  $('#logout').addEventListener('click', () => ctx.api.signOut());
+  // 로그아웃하면 이 기기로 알림이 더 가지 않게 구독부터 뺀다
+  $('#logout').addEventListener('click', async () => { await ctx.push.disable().catch(() => {}); ctx.api.signOut(); });
 
   return { show() { render(); loadAppointments(); loadVaccines(); }, render };
 }
