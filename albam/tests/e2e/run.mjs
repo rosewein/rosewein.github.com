@@ -1245,7 +1245,7 @@ async function phoneFlow(browser, base) {
   // 되풀이를 끝내면 다음 날짜로 넘어가고 끝낸 것에 남는다. [취소]로 되돌린다
   await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
   await page.waitForFunction(() => /^끝냈어요 · 젖병 소독 · 다음 \d+월 \d+일 .$/.test(document.querySelector('#noticeText').textContent));
-  check(/^오늘 · 밀린 것 1 .* \| 끝낸 것 1 \| ✓젖병 소독매일$/.test(await todoRows()), `끝낸 되풀이는 끝낸 것으로 (${await todoRows()})`);
+  check(/^오늘 · 밀린 것 1 .* \| 끝낸 것 1 \| ✓젖병 소독매일(오[전후] \d+:\d+ 완료.*)?$/.test(await todoRows()), `끝낸 되풀이는 끝낸 것으로 (${await todoRows()})`);
   await page.click('#undoBtn');
   await page.waitForFunction(() => document.querySelectorAll('#todoList .todo.done').length === 0);
   check(/^오늘 · 밀린 것 2 /.test(await todoRows()), '[취소]: 다시 오늘 할 일로');
@@ -1278,7 +1278,7 @@ async function phoneFlow(browser, base) {
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => /언제든 \| 카시트 알아보기 \| 기저귀 사기|언제든 \| 기저귀 사기 \| 카시트 알아보기/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
   await page.click('#todoList [aria-label="기저귀 사기 끝냄"]');
-  await page.waitForFunction(() => /끝낸 것 1 \| ✓기저귀 사기$/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
+  await page.waitForFunction(() => /끝낸 것 1 \| ✓기저귀 사기(오[전후] \d+:\d+ 완료.*)?$/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
   check(await text(page, '#noticeText') === '끝냈어요 · 기저귀 사기', '한 번짜리를 끝냄');
   // 고치기 → 기한을 내일로, 지우기는 두 번
   await page.click('#todoList [aria-label="분유 주문 고치기"]');

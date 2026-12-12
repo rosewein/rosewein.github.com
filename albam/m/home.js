@@ -118,7 +118,11 @@ export function setupHome(ctx) {
       const row = document.createElement('div');
       row.className = 'appt';
       const what = document.createElement('span');
-      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;   // 아이폰 캘린더에서 가져온 일정도 같은 줄
+      // 날짜는 작고 흐리게 윗줄, 일정 이름은 아랫줄(같은 색 한 줄이면 날짜와 이름이 안 갈린다). 아이폰 캘린더에서 가져온 일정도 같은 모양
+      const when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = a.date;
+      what.append(when, ' ', `${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`);
       const left = document.createElement('span');
       left.className = 'left';
       left.textContent = a.left;

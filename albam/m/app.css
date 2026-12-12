@@ -85,6 +85,9 @@ main { display: flex; flex-direction: column; gap: 12px; }
 #upcomingList { display: flex; flex-direction: column; }
 .appt { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .appt .left { color: var(--accent); font-weight: 600; white-space: nowrap; }
+/* 일정 줄: 날짜는 작고 흐리게 윗줄, 이름은 아랫줄 */
+.appt .when, #apptList .when { display: block; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.appt { align-items: center; }
 
 /* 기록 쪽: 날짜 머리, 그날 합계, 줄 */
 #dayHead { display: flex; align-items: center; gap: 8px; position: relative; }
