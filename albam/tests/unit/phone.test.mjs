@@ -172,8 +172,8 @@ test('나이 글은 화면의 나이 줄과 같은 방식(2026-11-07 = 4개월 2
   assert.equal(ageText('2026-01-31', new Date(2026, 2, 1)), '1개월 2일');
 });
 
-test('설정: 일정 칸 → 저장 내용, 맞은 접종 → 기록', async () => {
-  const { parseItems, buildAppointment, vaccineEvents } = await import('../../m/settings.js');
+test('일정: 일정 칸 → 저장 내용, 맞은 접종 → 기록', async () => {
+  const { parseItems, buildAppointment, vaccineEvents } = await import('../../m/plan.js');
   const { describeAppointment } = await import('../../src/ui/upcoming.js');
   assert.deepEqual(parseItems(' 헥사심 3차, 독감 1차 ,,\n로타텍 3차'), ['헥사심 3차', '독감 1차', '로타텍 3차']);
   assert.equal(buildAppointment({ on_date: '', title: '예방접종' }).error, '날짜를 넣어 주세요');

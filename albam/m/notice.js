@@ -1,6 +1,7 @@
 // 아래 알림 막대: 저장·취소 결과를 잠깐 보여 주고, 저장 직후에는 [취소 n]을 같이 띄운다.
 //   show('취소했어요')           3초 뒤 사라짐
-//   showUndo('수유 200ml', fn)   config undoSeconds 동안 [취소 6] … 누르면 fn()
+//   showUndo('수유 200ml', fn)   config undoSeconds 동안 "수유 200ml 저장됨 [취소 6]" … 누르면 fn()
+//   showUndo('끝냈어요 · 분유 주문', fn, '')   뒤에 '저장됨'을 붙이지 않고
 
 const NOTICE_MS = 3000;
 const $ = (s) => document.querySelector(s);
@@ -28,12 +29,15 @@ export function createNotice({ undoSeconds, onUndone }) {
     timer = setTimeout(hide, NOTICE_MS);
   }
 
-  /** @param {() => Promise<any>} revert [취소]를 누르면 할 일 */
-  function showUndo(text, revert) {
+  /**
+   * @param {() => Promise<any>} revert [취소]를 누르면 할 일
+   * @param {string} [tail] 글 뒤에 붙는 말
+   */
+  function showUndo(text, revert, tail = ' 저장됨') {
     hide();
     const until = Date.now() + undoSeconds * 1000;
     undo = revert;
-    $('#noticeText').textContent = `${text} 저장됨`;
+    $('#noticeText').textContent = `${text}${tail}`;
     bar.className = '';
     btn.hidden = false;
     bar.hidden = false;

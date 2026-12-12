@@ -95,6 +95,7 @@ albam/
 │  ├─ formula.js           브레짜 물 양 ↔ 완성량 (순수 함수)
 │  ├─ vaccines.js          표준예방접종일정표: 생일로 시기를 세고 맞은 기록·예약과 맞춰 본다 (순수 함수)
 │  ├─ checkups.js          영유아 건강검진 시기: 생일로 검진 기간을 세고 받은 기록·예약과 맞춰 본다 (순수 함수)
+│  ├─ todos.js             할 일: 다음 날짜 nextDue()·글 repeatText()·dueText()·묶기 groupTodos()·칸 → 저장 buildTodo()(순수 함수), 받은 목록 createTodoStore()
 │  ├─ growth.js            성장 백분위: 체중·키를 WHO 기준으로, 기본 나이·교정 나이 (순수 함수)
 │  ├─ growth-data.js       WHO 성장 기준 0~24개월 월별 L·M·S (tools/make_growth_data.py 가 만듦)
 │  ├─ voice-parse.js       음성 문장 → 기록 (순수 함수)
@@ -134,10 +135,11 @@ albam/
 │  ├─ index.html           뼈대: 카드 셋, 더 넣기, 다가오는 일정, 넣기 창·확인 창·로그인 창(<dialog>)
 │  ├─ app.css              위에서 아래로 흐르는 배치(좌표로 놓지 않음), 누르는 것은 44px 이상
 │  ├─ main.js              시작점: 요약 받기, 저장 공통 흐름(save·finishFeed·wake), 로그인
-│  ├─ home.js              카드(지난 시간·마지막 기록·바로 저장), 더 넣기 버튼, 다가오는 일정
+│  ├─ home.js              카드(지난 시간·마지막 기록·바로 저장), 더 넣기 버튼, 오늘 할 일, 다가오는 일정
 │  ├─ entry.js             넣기·고치기 창(종류의 모양을 따름). checkForm()·buildEvent()·buildPatch() 는 순수 함수
 │  ├─ stats.js             통계 쪽: 주간 시간표, 날짜별 막대와 평균, 성장곡선. weekPattern()·summarize()·gapsByPeriod()·growthChart()·ageText() 는 순수 함수
-│  ├─ settings.js          설정 쪽: 일정, 문구 모아 보기, 더 넣기 버튼, 로그아웃. parseItems()·buildAppointment()·vaccineEvents() 는 순수 함수
+│  ├─ plan.js              할 일·일정 쪽: 할 일(한 번짜리 + 되풀이)과 가족 일정 넣기·고치기·끝냄. parseItems()·buildAppointment()·vaccineEvents()·todoSub() 는 순수 함수
+│  ├─ settings.js          설정 쪽: 예방접종 일정표, 영유아 건강검진, 문구 모아 보기, 더 넣기 버튼, 로그아웃
 │  ├─ records.js           기록 쪽: 날짜 넘기기, 그날 합계, 줄을 누르면 고치기. describeRow()·daySummary() 는 순수 함수
 │  ├─ phrases.js           자주 쓰는 문구: 버튼 줄, 더하기·지우기 창. toggleMemo() 는 순수 함수
 │  ├─ push.js              새 기록 알림 켜기·끄기(웹 푸시 구독). pushSupport()·subscriptionRow() 는 순수 함수
@@ -168,6 +170,7 @@ albam/
 │  ├─ 023_watch_record.sql  워치에서 수유·기저귀 넣기 care_watch_record()(022 의 열쇠)
 │  ├─ 024_push.sql          새 기록 알림: 구독 표, care_events 트리거, care_push_*(). 설명은 docs/PUSH.md
 │  ├─ 025_watch_menu.sql    워치 메뉴를 서버가 내려준다 care_watch_menu() · care_watch_do()
+│  ├─ 028_todos.sql         할 일(한 번짜리 + 되풀이) care_todos · care_todo_log · care_todos() · care_set_todo() · care_done_todo() · care_cancel_todo()
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
@@ -223,7 +226,23 @@ albam/
 | feed_amounts | [200, 230, 270] | 수유량 빠른 선택(완성량 ml, 브레짜 180·210·240). 화면의 '수유량 설정'에서 바꾼다(002) |
 | recent_limit | 8 | 요약의 최근 기록 개수 |
 
-**care_chores**: 집안일 규칙(2단계). 지금은 표만 있다.
+**care_chores**: 집안일 규칙. 표만 있고 쓰지 않는다(되풀이 할 일 `care_todos` 가 그 자리를 맡았다, 2026-12-12).
+
+**care_todos**(028): 할 일. 기록이 아니라 앞으로 할 것이라 `care_events` 와 따로 둔다.
+
+| 열 | 형식 | 설명 |
+| --- | --- | --- |
+| id | uuid | |
+| title | text | 1~60자 |
+| note | text, null | 메모 |
+| due_date | date, null | 한 번짜리: 기한(없어도 됨). 되풀이: 다음에 할 날(꼭 있음) |
+| repeat | text, null | null = 한 번짜리, `daily` 매일, `weekly` 요일, `every` 며칠마다, `monthly` 매달 |
+| repeat_days | smallint[] | `weekly`: 요일(0 = 일 … 6 = 토), `monthly`: [날짜] |
+| repeat_every | int, null | `every`: 2~365일 |
+| done_at | timestamptz, null | 한 번짜리: 끝낸 때. 되풀이: 마지막으로 끝낸 때 |
+| deleted_at | timestamptz, null | 지우기(취소 표시) |
+
+**care_todo_log**(028): 끝낸 내역(`todo_id`, `done_at`, `done_by`). 끝내기 전의 `prev_due`·`prev_done_at` 을 같이 적어 되돌릴 수 있고, 되돌리면 `undone_at` 을 찍는다.
 
 ### 4.2 권한
 
@@ -345,6 +364,13 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - 화면: 미리부터 띄우지 않고 **이틀 전부터**(`config.js upcomingNoticeDays`) 보인다. 시계 쪽 나이 아랫줄에 "12월 22일 화 예방접종 D-2 · 헥사심 3차 외 3", 대시보드는 나이 줄 자리에 "예방접종 D-2 · 헥사심 3차 외 3"(`ui/upcoming.js`). 그날이면 "오늘", 하루 전 "내일". 지나면 나이 줄로 돌아온다. 넣는 화면은 아직 없어 SQL Editor 에서 넣는다:
   `select public.care_set_appointment('{"on_date":"2026-12-22","title":"예방접종","items":["헥사심 3차","독감 1차"]}');`(로그인한 가족으로) 또는 표에 바로 `insert`.
 - 예방접종은 교정 나이가 아니라 태어난 날 기준으로 맞는다. 맞은 접종은 `care_events`의 `vaccine` 기록(백신 하나에 한 줄, `detail.vaccine`·`dose`·`hospital`).
+
+**할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
+- `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).
+- `care_set_todo(p jsonb)`: 넣기·고치기(같은 id 면 고치기). 되풀이인데 `due_date` 가 없으면 오늘부터 처음 돌아오는 날(매일·며칠마다는 오늘). 매달은 `repeat_days` 가 없으면 날짜의 일. 형식이 틀리면 `bad_todo`(22023).
+- `care_done_todo(p_id, p_done default true)`: 끝냄 → `{"status": "done", "due_date": 다음 날짜}`. 한 번짜리를 또 끝내거나 되풀이를 같은 날 또 끝내면 `already`(두 기기에서 같이 눌러도 두 번 넘어가지 않는다). `p_done = false` 는 마지막으로 끝낸 것 하나를 되돌린다(`undone` / `not_done`).
+- `care_cancel_todo(p_id)`: 지우기(취소 표시만).
+- 다음 날짜(`care_todo_next`, 화면의 `nextDue` 와 같은 규칙): 매일은 이번 차례(밀렸으면 오늘) 다음 날, 요일은 다음으로 오는 그 요일, 매달은 다음으로 오는 그 날짜(31일이 없는 달은 말일), **며칠마다는 끝낸 날부터** 센다. 밀린 되풀이를 끝내도 밀린 횟수만큼 쌓이지 않고 한 번에 다음 차례로 간다.
 
 **`care_timeline(p_days int default 3) → jsonb`** (005): 오늘 포함 최근 n일(1~7) 기록을 실제 시각 순으로. `[{id, kind, at, ended_at, ml, type}]`(type은 기저귀 종류). 그날 시작 전에 잠들어 그날 깬 잠도 들어간다.
 
@@ -632,9 +658,16 @@ flowchart TD
   - 기저귀: 하루 횟수, 대변 있는 횟수, 대변 없는 날 수. 잠: 하루 잠, 밤잠·낮잠(밤잠은 깨는 날에 세는 `care_stats`의 규칙 그대로).
   - **[성장]**: `care_measures()`의 체중·키를 WHO 또래 줄(백분위 3·15·50·85·97) 위에 그린다. 주황 점은 기본 나이(생일부터), 파란 빈 점은 교정 나이(예정일부터, 예정일 전에 잰 값은 뺌). 아래에 마지막 측정의 백분위를 기본·교정 나란히 보여 준다. 나이 글은 화면의 나이 줄과 같은 방식(`ageText`).
   - 가로는 0~(마지막 측정 + 2)개월(적어도 6, 많아도 24). 성별이 없으면 또래 줄을 그리지 않는다.
-- **설정 쪽**(018, `m/settings.js`): 아래 탭 [설정]. 여기서 바꾼 것은 Supabase 에 들어가 모든 화면에 같이 적용된다. 연결돼 있을 때만 된다.
-  - **다가오는 일정**: 넣기·고치기·지우기(두 번). `care_appointments(14)`로 받아서 지난 2주 안의 일정도 "3일 지남"으로 남아 있다. 이름에 '접종'이 들어가면 `kind = vaccine`.
+- **할 일·일정 쪽**(028, `m/plan.js`, 2026-12-12): 아래 탭 [할 일·일정]. 육아 기록에서 집안 관리로 넓히는 첫걸음이다. 연결돼 있을 때만 바꿀 수 있다(쌓아 두지 않음). 목록은 마지막으로 받은 것을 기기에 남겨 두어 끊겨도 보인다.
+  - **할 일**: 네 묶음으로 보인다. [오늘 · 밀린 것](기한이 오늘이거나 지남, 밀린 것은 "3일 지남"을 빨갛고 굵게) / [언제든](기한 없는 한 번짜리) / [앞으로]("D-3 · 12월 15일 화") / [끝낸 것](한 번짜리는 7일, 되풀이는 오늘 끝낸 것만).
+  - ○ 를 누르면 끝냄: "끝냈어요 · 젖병 소독 · 다음 12월 13일 일 [취소 6]". 되풀이는 다음 날짜로 넘어가고 오늘은 끝낸 것에 남는다. 끝낸 것의 ✓ 를 누르면 되돌린다.
+  - 글을 누르면 고치기 창: 무슨 일, 되풀이([한 번] [매일] [요일] [며칠마다] [매달]), 날짜, 메모. [지우기]는 두 번. 한 번짜리의 날짜는 기한(없어도 됨), 되풀이의 날짜는 다음에 할 날(비우면 서버가 정함). 매달은 넣은 날짜의 일을 따른다.
+  - **입력 쪽의 [오늘 할 일 n]**: 오늘·밀린 것만 보이고 ○ 로 바로 끝낸다. 없으면 칸이 안 보인다. [모두 보기 ›]는 이 쪽으로.
+  - 다른 폰에서 바꾼 것은 화면으로 돌아올 때와 2분마다 다시 받는다(`TODO_POLL_MS`). 자정을 넘기면 기기 날짜로 '오늘'을 다시 잡는다.
+  - **일정**: 설정 쪽에 있던 '다가오는 일정'을 옮겼다. 접종·검진만이 아니라 가족 일정을 다 넣는다(표·함수는 015·018 그대로). 넣기·고치기·지우기(두 번). `care_appointments(14)`로 받아서 지난 2주 안의 일정도 "3일 지남"으로 남아 있다. 이름에 '접종'이 들어가면 `kind = vaccine`.
   - **[맞았어요 · 기록으로 옮기기]**: 오늘이거나 지난 접종 일정에서 보인다. 항목 하나에 예방접종 기록 한 줄(`detail.vaccine`·`dose`·`memo`·`hospital`)을 넣고 일정을 닫는다. 시각은 일정의 시각, 없으면 오늘이면 지금·지난 날이면 오전 9시.
+  - 아직 없는 것: 거실 화면·보드에 띄우기, 할 일 알림, 맡은 사람, 여러 날 일정·되풀이 일정.
+- **설정 쪽**(018, `m/settings.js`): 아래 탭 [설정]. 여기서 바꾼 것은 Supabase 에 들어가 모든 화면에 같이 적용된다. 연결돼 있을 때만 된다.
   - **자주 쓰는 문구**: 종류마다 한 줄, 누르면 더하기·지우기 창.
   - **더 넣기 버튼**: 종류마다 [▲][▼]로 순서, [보임]/[숨김]. `care_order_record_types(keys[])`·`care_show_record_type(key, show)`. 숨겨도 기록은 남고 목록·통계에는 나온다. 수유·기저귀·잠은 못 바꾼다.
   - 터미타임을 놀이에 넣으려면: 놀이 문구에 '터미타임'을 더하고 터미타임 버튼을 숨긴다(예전 터미타임 기록은 그대로 터미타임 종류로 남는다).
@@ -919,10 +952,9 @@ flowchart LR
 
 ### 2단계
 
-- **집안일**
-  - `care_chores`에 규칙을 넣는다.
-  - `care_summary()`에서 `due_chores`를 계산한다(수유 n회마다, 요일, 매일).
-  - 화면의 "지난 기록 넣기" 줄 자리(`#lateBtn`, 오른쪽 가운데)를 할 일 칸으로 바꾼다. 완료는 `addEvent({kind: 'chore_done', chore_id})`로 넣는다.
+- **할 일을 거실 화면·보드에**: 폰에는 들어갔다(028, 5.8 의 할 일·일정 쪽). 거실 화면은 `src/todos.js`(DOM 을 모름)와 `getTodos()`·`doneTodo()` 를 그대로 쓰면 된다.
+  - 자리 후보: "지난 기록 넣기" 줄(`#lateBtn`, 오른쪽 가운데)이나 시계 쪽. 오늘·밀린 것(`groupTodos().now`)만 띄우고 눌러서 끝냄.
+  - 수유 n회마다 같은 기록에 매인 되풀이는 아직 없다(예전 `care_chores.trigger = feed_count`). 필요해지면 `care_todos.repeat` 에 종류를 더하고 `care_add_event()` 에서 날짜를 당긴다.
 - **개인 폰 통계(세로, 읽기 전용)**: 같은 `src/api/`를 쓰는 새 페이지를 만든다. 숫자는 거실 통계 쪽과 같은 `care_stats(p_days)`를 쓴다(92일까지).
 - **밤 요약**: Supabase Edge Function과 cron으로 만들고, 같은 요약 함수를 쓴다.
 - **자유 문장 음성 해석**: `voice-input.js`의 `understand()`에서 규칙이 실패했을 때만 서버 함수(Claude API)를 부르게 한다. 확인 화면은 그대로 둔다.

@@ -1053,4 +1053,104 @@ begin
 end $$;
 reset role;
 
+-- ── 028: 할 일(한 번짜리 + 되풀이) ─────────────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; l jsonb; v_id uuid; v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_dow smallint := extract(dow from (now() at time zone 'Asia/Seoul')::date)::smallint;
+begin
+  -- 다음에 돌아오는 날
+  perform pg_temp.check(public.care_todo_next('daily', '{}', null, date '2026-12-12') = date '2026-12-13', 'todo next: daily');
+  perform pg_temp.check(public.care_todo_next('every', '{}', 3, date '2026-12-12') = date '2026-12-15', 'todo next: every 3 days');
+  perform pg_temp.check(public.care_todo_next('weekly', '{2,5}', null, date '2026-12-12') = date '2026-12-15', 'todo next: sat -> tue');
+  perform pg_temp.check(public.care_todo_next('weekly', '{2,5}', null, date '2026-12-15') = date '2026-12-18', 'todo next: tue -> fri (not the same day)');
+  perform pg_temp.check(public.care_todo_next('weekly', '{6}', null, date '2026-12-12') = date '2026-12-19', 'todo next: same weekday is a week later');
+  perform pg_temp.check(public.care_todo_next('monthly', '{25}', null, date '2026-12-12') = date '2026-12-25', 'todo next: monthly this month');
+  perform pg_temp.check(public.care_todo_next('monthly', '{25}', null, date '2026-12-25') = date '2027-01-25', 'todo next: monthly next month');
+  perform pg_temp.check(public.care_todo_next('monthly', '{31}', null, date '2027-01-31') = date '2027-02-28', 'todo next: monthly 31st falls on the last day');
+
+  -- 한 번짜리: 기한 없이, 끝냄, 되돌리기
+  r := public.care_set_todo('{"title":" 분유 주문 "}');
+  v_id := (r ->> 'id')::uuid;
+  l := public.care_todos();
+  perform pg_temp.check(l ->> 'today' = v_today::text and l -> 'todos' -> 0 ->> 'title' = '분유 주문' and l -> 'todos' -> 0 ->> 'due_date' is null
+                        and not (l -> 'todos' -> 0 ->> 'done_today')::boolean, 'todo: one-off without a date');
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'status' = 'done', 'todo: done');
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'status' = 'already', 'todo: done twice is already');
+  perform pg_temp.check((public.care_todos() -> 'todos' -> 0 ->> 'done_today')::boolean, 'todo: done one-off stays in the list for a while');
+  perform pg_temp.check(public.care_done_todo(v_id, false) ->> 'status' = 'undone', 'todo: undo');
+  perform pg_temp.check(public.care_todos() -> 'todos' -> 0 ->> 'done_at' is null, 'todo: undone is open again');
+  perform pg_temp.check(public.care_done_todo(v_id, false) ->> 'status' = 'not_done', 'todo: nothing left to undo');
+  -- 같은 id 는 고치기
+  perform public.care_set_todo(jsonb_build_object('id', v_id, 'title', '분유 2통 주문', 'due_date', v_today + 2, 'note', '압타밀'));
+  l := public.care_todos() -> 'todos' -> 0;
+  perform pg_temp.check(l ->> 'title' = '분유 2통 주문' and (l ->> 'days_left')::int = 2 and l ->> 'note' = '압타밀', 'todo: same id updates');
+  perform pg_temp.check(public.care_cancel_todo(v_id) ->> 'status' = 'cancelled', 'todo: cancelled');
+  perform pg_temp.check(jsonb_array_length(public.care_todos() -> 'todos') = 0, 'todo: cancel hides it');
+
+  -- 매일: 날짜를 안 주면 오늘부터, 끝내면 내일로, 되돌리면 오늘로
+  r := public.care_set_todo('{"title":"젖병 소독","repeat":"daily"}');
+  v_id := (r ->> 'id')::uuid;
+  perform pg_temp.check(r ->> 'due_date' = v_today::text, 'todo: daily starts today');
+  r := public.care_done_todo(v_id);
+  perform pg_temp.check(r ->> 'status' = 'done' and r ->> 'due_date' = (v_today + 1)::text, 'todo: daily moves to tomorrow');
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'status' = 'already', 'todo: daily is not advanced twice a day');
+  l := public.care_todos() -> 'todos' -> 0;
+  perform pg_temp.check((l ->> 'done_today')::boolean and (l ->> 'days_left')::int = 1, 'todo: daily done today, due tomorrow');
+  r := public.care_done_todo(v_id, false);
+  perform pg_temp.check(r ->> 'status' = 'undone' and r ->> 'due_date' = v_today::text, 'todo: daily undo comes back to today');
+  -- 밀린 매일: 끝내면 밀린 만큼이 아니라 내일로
+  perform public.care_set_todo(jsonb_build_object('id', v_id, 'title', '젖병 소독', 'repeat', 'daily', 'due_date', v_today - 3));
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'due_date' = (v_today + 1)::text, 'todo: overdue daily moves to tomorrow');
+  perform public.care_cancel_todo(v_id);
+
+  -- 요일: 오늘이 그 요일이면 오늘부터, 끝내면 다음 주
+  r := public.care_set_todo(jsonb_build_object('title', '분리수거', 'repeat', 'weekly', 'repeat_days', jsonb_build_array(v_dow)));
+  v_id := (r ->> 'id')::uuid;
+  perform pg_temp.check(r ->> 'due_date' = v_today::text, 'todo: weekly on today''s weekday starts today');
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'due_date' = (v_today + 7)::text, 'todo: weekly moves a week');
+  perform public.care_cancel_todo(v_id);
+  -- 며칠마다: 끝낸 날부터 센다(밀려 있어도)
+  r := public.care_set_todo(jsonb_build_object('title', '가습기 청소', 'repeat', 'every', 'repeat_every', 3, 'due_date', v_today - 5));
+  v_id := (r ->> 'id')::uuid;
+  perform pg_temp.check(public.care_done_todo(v_id) ->> 'due_date' = (v_today + 3)::text, 'todo: every n days counts from the day it was done');
+  perform public.care_cancel_todo(v_id);
+  -- 매달: 날짜의 일을 따른다
+  r := public.care_set_todo('{"title":"관리비","repeat":"monthly","due_date":"2027-01-25"}');
+  perform pg_temp.check((select repeat_days = '{25}' from public.care_todos where id = (r ->> 'id')::uuid), 'todo: monthly takes the day from the date');
+  perform public.care_cancel_todo((r ->> 'id')::uuid);
+
+  begin
+    perform public.care_set_todo('{"title":" "}');
+    raise exception 'FAIL: todo without title accepted';
+  exception when sqlstate '22023' then raise notice 'ok - todo needs a title';
+  end;
+  begin
+    perform public.care_set_todo('{"title":"x","repeat":"weekly"}');
+    raise exception 'FAIL: weekly todo without weekdays accepted';
+  exception when sqlstate '22023' then raise notice 'ok - weekly todo needs weekdays';
+  end;
+  begin
+    perform public.care_set_todo('{"title":"x","repeat":"every","repeat_every":1}');
+    raise exception 'FAIL: every-1-day todo accepted';
+  exception when sqlstate '22023' then raise notice 'ok - every n days needs 2..365';
+  end;
+end $$;
+-- 가족이 아니면 못 읽고 못 쓴다
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin
+  perform public.care_todos();
+  raise exception 'FAIL: outsider read todos';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot read todos';
+end $$;
+do $$ begin
+  perform public.care_set_todo('{"title":"x"}');
+  raise exception 'FAIL: outsider wrote a todo';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot write todos';
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'

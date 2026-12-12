@@ -15,7 +15,8 @@
 </head>
 <body>
 <!-- 알밤보드 개인 폰 화면(세로). 거실 화면과 같은 Supabase·같은 통신 창구(../src/api)를 쓴다. 화면만 따로 짰다.
-     쪽: 입력(수유·기저귀·잠 카드, 더 넣기) / 기록(날짜별 목록, 고치기) / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(일정, 문구, 더 넣기 버튼) -->
+     쪽: 입력(수유·기저귀·잠 카드, 더 넣기, 오늘 할 일) / 할 일·일정(할 일, 가족 일정) / 기록(날짜별 목록, 고치기)
+         / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(접종표, 검진, 문구, 더 넣기 버튼) -->
 <header id="top">
   <div id="today"></div>
   <div id="age"></div>
@@ -64,9 +65,29 @@
     <div id="moreGrid"></div>
   </section>
 
+  <!-- 오늘 할 일: 기한이 오늘이거나 지난 것. ○ 를 누르면 끝냄(m/home.js, 줄은 m/plan.js 의 todoRow) -->
+  <section id="todayTodoSec" hidden>
+    <div class="secHead"><h2 id="todayTodoHead">오늘 할 일</h2><button class="btn small" id="todayTodoAll">모두 보기 ›</button></div>
+    <div id="todayTodoList"></div>
+  </section>
+
   <section id="upcomingSec" hidden>
     <h2>다가오는 일정</h2>
     <div id="upcomingList"></div>
+  </section>
+</main>
+
+<!-- 할 일·일정 쪽(m/plan.js): 할 일(한 번짜리 + 되풀이)과 가족 일정. 바꾼 것은 다른 폰에도 같이 보인다 -->
+<main id="viewPlan" hidden>
+  <section>
+    <div class="secHead"><h2>할 일</h2><button class="btn small" id="todoAdd">+ 할 일 넣기</button></div>
+    <div id="todoList"></div>
+    <div class="hint" id="todoEmpty">넣어 둔 할 일이 없어요</div>
+  </section>
+  <section>
+    <div class="secHead"><h2>일정</h2><button class="btn small" id="apptAdd">+ 일정 넣기</button></div>
+    <div id="apptList"></div>
+    <div class="hint" id="apptEmpty">넣어 둔 일정이 없어요</div>
   </section>
 </main>
 
@@ -140,13 +161,8 @@
   </div>
 </main>
 
-<!-- 설정 쪽(m/settings.js): 일정, 문구, 더 넣기 버튼, 로그아웃. 바꾼 것은 모든 화면에 같이 적용된다 -->
+<!-- 설정 쪽(m/settings.js): 접종표, 검진, 문구, 더 넣기 버튼, 로그아웃. 바꾼 것은 모든 화면에 같이 적용된다 -->
 <main id="viewSettings" hidden>
-  <section>
-    <div class="secHead"><h2>다가오는 일정</h2><button class="btn small" id="apptAdd">+ 일정 넣기</button></div>
-    <div id="apptList"></div>
-    <div class="hint" id="apptEmpty">넣어 둔 일정이 없어요</div>
-  </section>
   <!-- 예방접종 일정표: 표준예방접종일정표(src/vaccines.js)에 맞은 기록·예약을 맞춰 본다 -->
   <section>
     <h2>예방접종 일정표</h2>
@@ -184,6 +200,7 @@
 <!-- 아래 탭: 쪽 바꾸기 -->
 <nav id="tabs">
   <button data-view="home" class="on">입력</button>
+  <button data-view="plan">할 일·일정</button>
   <button data-view="records">기록</button>
   <button data-view="stats">통계</button>
   <button data-view="settings">설정</button>
@@ -237,7 +254,42 @@
   </div>
 </dialog>
 
-<!-- 일정 넣기·고치기(m/settings.js) -->
+<!-- 할 일 넣기·고치기(m/plan.js): 되풀이를 고르면 그에 맞는 칸(요일, 며칠마다)이 나온다 -->
+<dialog id="todo">
+  <form id="todoForm">
+    <h2 id="todoTitle" tabindex="-1" autofocus></h2>
+    <label class="field"><span>무슨 일</span><input type="text" id="todoName" maxlength="60" autocomplete="off" placeholder="예: 분유 주문, 젖병 소독"></label>
+    <div class="field"><span>되풀이</span>
+      <div class="seg five" id="todoRepeat">
+        <button type="button" data-repeat="">한 번</button>
+        <button type="button" data-repeat="daily">매일</button>
+        <button type="button" data-repeat="weekly">요일</button>
+        <button type="button" data-repeat="every">며칠마다</button>
+        <button type="button" data-repeat="monthly">매달</button>
+      </div>
+    </div>
+    <div class="seg seven" id="todoDays" hidden>
+      <button type="button" data-day="1" aria-label="월요일">월</button>
+      <button type="button" data-day="2" aria-label="화요일">화</button>
+      <button type="button" data-day="3" aria-label="수요일">수</button>
+      <button type="button" data-day="4" aria-label="목요일">목</button>
+      <button type="button" data-day="5" aria-label="금요일">금</button>
+      <button type="button" data-day="6" aria-label="토요일">토</button>
+      <button type="button" data-day="0" aria-label="일요일">일</button>
+    </div>
+    <label class="field" id="todoEveryField" hidden><span>며칠마다(끝낸 날부터 센다)</span><input type="number" id="todoEvery" inputmode="numeric" min="2" max="365" step="1"></label>
+    <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
+    <label class="field"><span>메모</span><input type="text" id="todoNote" autocomplete="off"></label>
+    <div class="hint warn" id="todoMsg"></div>
+    <div class="row">
+      <button type="button" class="btn" id="todoClose">닫기</button>
+      <button type="button" class="btn" id="todoDelete" hidden>지우기</button>
+      <button type="submit" class="btn main grow">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 일정 넣기·고치기(m/plan.js) -->
 <dialog id="appt">
   <form id="apptForm">
     <h2 id="apptTitle" tabindex="-1" autofocus></h2>
@@ -245,7 +297,7 @@
       <label class="field"><span>날짜</span><input type="date" id="apptDate" required></label>
       <label class="field"><span>시각(몰라도 됨)</span><input type="time" id="apptTime"></label>
     </div>
-    <label class="field"><span>무슨 일정</span><input type="text" id="apptName" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>무슨 일정</span><input type="text" id="apptName" maxlength="60" autocomplete="off" placeholder="예: 예방접종, 영유아검진, 가족 모임"></label>
     <label class="field"><span>할 것(쉼표로 나눠서)</span><input type="text" id="apptItems" autocomplete="off" placeholder="예: 헥사심 3차, 독감 1차"></label>
     <label class="field"><span>어디서</span><input type="text" id="apptPlace" autocomplete="off"></label>
     <label class="field"><span>메모</span><input type="text" id="apptNote" autocomplete="off"></label>
