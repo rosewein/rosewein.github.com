@@ -216,3 +216,13 @@ test('일정: 일정 칸 → 저장 내용, 맞은 접종 → 기록', async () 
   assert.equal(describeAppointment({ on_date: '2026-11-10', end_date: '2026-11-12', title: '여행' }, now), null);
   assert.equal(describeAppointment({ on_date: '2026-11-12', end_date: '2026-11-12', at_time: '10:30', title: '검진' }, now, { past: true }).date, '11월 12일 목 10:30');
 });
+
+test('캘린더의 접종 일정에서 맞을 백신 읽기', async () => {
+  const { itemsFromTitle, draftFromCalendar } = await import('../../m/plan.js');
+  assert.deepEqual(itemsFromTitle('독감 2차 접종'), ['독감 2차']);
+  assert.deepEqual(itemsFromTitle('헥사심3차, 로타텍 3 차'), ['헥사심 3차', '로타텍 3차']);
+  assert.deepEqual(itemsFromTitle('🌰세훈이 6개월 접종'), []);
+  assert.deepEqual(itemsFromTitle('2차 영유아검진'), []);
+  assert.deepEqual(draftFromCalendar({ on_date: '2027-01-20', at_time: '10:00', title: '독감 2차 접종', place: null }),
+    { on_date: '2027-01-20', at_time: '10:00', title: '예방접종', place: '', items: ['독감 2차'], note: '' });
+});

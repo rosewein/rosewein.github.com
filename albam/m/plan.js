@@ -10,6 +10,8 @@
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
 //     지난 2주 안의 일정도 남아 있다("3일 지남"): 접종한 날 [맞았어요]를 잊어도 나중에 옮길 수 있게
 //     12월 31일 목~1월 2일 토 할머니 댁      D-19     ← 아이폰 캘린더에서 가져온 일정. 아래에 캘린더 이름, 여기서는 못 고친다
+//     1월 20일 수 10:00 독감 2차 접종        D-39 ›   ← 캘린더의 접종 일정은 누르면 맞을 백신을 넣는 창(날짜·시간·"독감 2차"가 채워져 있다)
+//     알밤보드 일정과 캘린더 일정이 같은 날 같은 일(접종끼리·검진끼리)이면 서버가 한 줄로 합쳐 준다(supabase/030)
 //   아이폰 캘린더                                    [+ 캘린더 연결]
 //     가족 · 일정 12개 · 10분 전에 가져옴  ›          ← 공개 캘린더 주소를 넣어 두면 서버가 읽어 온다(supabase/029, docs/CALENDAR.md)
 //
@@ -45,6 +47,15 @@ export function buildAppointment({ id = null, on_date, at_time, title, place, it
   if (id) p.id = id;
   return { p };
 }
+
+/** 캘린더 일정 제목에서 맞을 백신을: "독감 2차 접종" → ['독감 2차'], "세훈이 6개월 접종" → [](순수 함수) */
+export const itemsFromTitle = (title) => [...String(title || '').matchAll(/([가-힣A-Za-z][가-힣A-Za-z0-9]*)\s*(\d+)\s*차/g)].map((m) => `${m[1]} ${m[2]}차`);
+
+/**
+ * 캘린더의 접종 일정 → 일정 넣기 창에 채울 값(순수 함수). 저장하면 알밤보드 일정이 되고 캘린더 일정과 한 줄로 합쳐진다
+ * @param {{on_date: string, at_time?: string|null, title: string, place?: string|null}} a
+ */
+export const draftFromCalendar = (a) => ({ on_date: a.on_date, at_time: a.at_time || '', title: '예방접종', place: a.place || '', items: itemsFromTitle(a.title), note: '' });
 
 /**
  * 맞은 접종을 기록으로(순수 함수): 항목 하나에 예방접종 기록 한 줄. 항목이 없으면 일정 이름으로 한 줄.
@@ -245,11 +256,13 @@ export function setupPlan(ctx) {
       const d = describeAppointment(a, now, { past: true });
       const text = `${d.date} ${a.title}${a.items?.length ? ` · ${a.items.join(', ')}` : ''}${a.place ? ` · ${a.place}` : ''}`;
       if (a.source === 'calendar') {
-        // 아이폰 캘린더에서 온 일정: 보기만 한다(누르는 줄이 아니다)
-        const row = el('div', 'rec cal');
+        // 아이폰 캘린더에서 온 일정: 보기만 한다. 접종 일정만 눌러서 맞을 백신을 넣을 수 있다
+        const vaccine = a.kind === 'vaccine' && !a.end_date;
+        const row = el(vaccine ? 'button' : 'div', 'rec cal');
         const body = el('span', 'body', text);
-        body.append(el('span', 'hint', `${a.calendar || '아이폰'} 캘린더`));
-        row.append(body, el('span', 'left', d.left), el('span', 'go', ''));
+        body.append(el('span', 'hint', `${a.calendar || '아이폰'} 캘린더${vaccine ? ' · 누르면 맞을 백신을 넣어요' : ''}`));
+        row.append(body, el('span', 'left', d.left), el('span', 'go', vaccine ? '›' : ''));
+        if (vaccine) row.addEventListener('click', () => openAppointment(null, draftFromCalendar(a)));
         return row;
       }
       const b = el('button', 'rec');
@@ -273,18 +286,20 @@ export function setupPlan(ctx) {
     // 오늘이거나 지난 접종 일정: 맞은 것을 기록으로 옮길 수 있다
     $('#apptDone').hidden = !(editing && editing.kind === 'vaccine' && editing.on_date <= dayKey(ctx.now()));
   }
-  function openAppointment(a) {
+  /** @param {object|null} a  고칠 일정(없으면 새로)  @param {object} [draft]  새 일정에 미리 채울 값(캘린더의 접종 일정) */
+  function openAppointment(a, draft = null) {
     editing = a;
     deleteArmedUntil = 0;
-    $('#apptTitle').textContent = a ? '일정 고치기' : '일정 넣기';
-    $('#apptDate').value = a?.on_date ?? '';
+    const v = a ?? draft;
+    $('#apptTitle').textContent = a ? '일정 고치기' : draft ? '맞을 백신 넣기' : '일정 넣기';
+    $('#apptDate').value = v?.on_date ?? '';
     $('#apptDate').min = a ? '' : dayKey(ctx.now());   // 새 일정은 오늘부터
-    $('#apptTime').value = a?.at_time ?? '';
-    $('#apptName').value = a?.title ?? '';
-    $('#apptPlace').value = a?.place ?? '';
-    $('#apptItems').value = (a?.items ?? []).join(', ');
-    $('#apptNote').value = a?.note ?? '';
-    $('#apptMsg').textContent = '';
+    $('#apptTime').value = v?.at_time ?? '';
+    $('#apptName').value = v?.title ?? '';
+    $('#apptPlace').value = v?.place ?? '';
+    $('#apptItems').value = (v?.items ?? []).join(', ');
+    $('#apptNote').value = v?.note ?? '';
+    $('#apptMsg').textContent = draft && !draft.items.length ? '맞을 백신을 써 주세요(예: 독감 2차)' : '';
     renderApptButtons();
     dialog.showModal();
   }

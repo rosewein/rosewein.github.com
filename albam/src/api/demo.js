@@ -91,7 +91,7 @@ class DemoServer {
     if (!navigator.onLine) throw new NetworkError('offline (demo)');
     if (name !== 'care-calendar') throw new Error(`unknown function ${name}`);
     const fresh = this.calendars.filter((c) => !c.synced_at);
-    this.calendars = this.calendars.map((c) => ({ ...c, synced_at: new Date().toISOString(), count: 1 }));
+    this.calendars = this.calendars.map((c) => ({ ...c, synced_at: new Date().toISOString(), count: 2 }));
     return { synced: fresh.length, failed: 0 };
   }
 
@@ -228,12 +228,20 @@ class DemoServer {
     return { status: 'cancelled', id };
   }
 
-  /** 가져온 캘린더 일정을 섞는다(supabase/029 의 care_upcoming 흉내) */
+  /**
+   * 가져온 캘린더 일정을 섞는다(supabase/029·030 의 care_upcoming 흉내): 닷새 뒤 이틀짜리 가족 모임, 30일 뒤 독감 2차 접종.
+   * 같은 날 알밤보드에 접종 일정이 있으면 캘린더의 접종 일정은 빠지고, 알밤보드 줄이 빈 시간을 빌린다
+   */
   withCalendar(list) {
     const today = this.todayKey();
-    const mine = this.calendars.filter((c) => c.synced_at).map((c) => ({ id: `cal:${c.id}`, on_date: addDays(today, 5), end_date: addDays(today, 6), at_time: null, kind: 'appointment',
-      title: '가족 모임', place: '할머니 댁', items: [], note: null, days_left: 5, source: 'calendar', calendar: c.name }));
-    return [...list.map((a) => ({ source: 'board', calendar: null, end_date: null, ...a })), ...mine].sort((a, b) => a.on_date.localeCompare(b.on_date));
+    const mine = this.calendars.filter((c) => c.synced_at).flatMap((c) => [
+      { id: `cal:${c.id}`, on_date: addDays(today, 5), end_date: addDays(today, 6), at_time: null, kind: 'appointment',
+        title: '가족 모임', place: '할머니 댁', items: [], note: null, days_left: 5, source: 'calendar', calendar: c.name },
+      { id: `cal:${c.id}:flu`, on_date: addDays(today, 30), end_date: null, at_time: '10:00', kind: 'vaccine',
+        title: '독감 2차 접종', place: null, items: [], note: null, days_left: 30, source: 'calendar', calendar: c.name }]);
+    const same = (a, k) => a.kind === 'vaccine' && k.kind === 'vaccine' && !k.end_date && a.on_date === k.on_date;
+    const board = list.map((a) => ({ source: 'board', calendar: null, end_date: null, ...a, at_time: a.at_time || mine.find((k) => same(a, k))?.at_time || null }));
+    return [...board, ...mine.filter((k) => !list.some((a) => same(a, k)))].sort((a, b) => a.on_date.localeCompare(b.on_date));
   }
 
   /** 다가오는 일정: 미리 보기라 20일 뒤 예방접종 하나(?demo&appt=2 처럼 남은 날을 바꿔 볼 수 있다) */

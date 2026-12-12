@@ -1233,4 +1233,48 @@ end $$;
 set request.jwt.claim.sub = '';
 reset role;
 
+-- ── 030: 알밤보드 일정과 캘린더 일정이 같은 일이면 한 줄로 ─────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; u jsonb; x jsonb; v_cal uuid; v_today date := (now() at time zone 'Asia/Seoul')::date; v_day date; v_before int;
+begin
+  v_day := v_today + 40;
+  v_before := jsonb_array_length(public.care_upcoming(50));
+  r := public.care_set_calendar('{"name":"합치기","url":"https://example.com/merge.ics"}');
+  v_cal := (r ->> 'id')::uuid;
+  perform public.care_set_appointment(jsonb_build_object('on_date', v_day, 'title', '예방접종', 'kind', 'vaccine', 'items', jsonb_build_array('독감 2차')));
+  perform public.care_calendar_store(v_cal, jsonb_build_array(
+    jsonb_build_object('uid', 'm1', 'on_date', v_day, 'at_time', '09:00', 'title', '세훈이 6개월 접종', 'place', '소아과'),
+    jsonb_build_object('uid', 'm2', 'on_date', v_day, 'at_time', '15:00', 'title', '2차 영유아검진'),
+    jsonb_build_object('uid', 'm3', 'on_date', v_day + 1, 'at_time', '11:00', 'title', '독감 접종'),
+    jsonb_build_object('uid', 'm4', 'on_date', v_day, 'end_date', v_day + 2, 'title', '접종 주간')));
+  u := public.care_upcoming(50);
+  perform pg_temp.check(jsonb_array_length(u) = v_before + 4, 'merge: the calendar event of the same day and kind is folded away');
+  select e into x from jsonb_array_elements(u) e where e ->> 'on_date' = v_day::text and e ->> 'source' = 'board';
+  perform pg_temp.check(x ->> 'at_time' = '09:00' and x ->> 'place' = '소아과' and x -> 'items' ->> 0 = '독감 2차', 'merge: the board row borrows time and place');
+  perform pg_temp.check(not exists (select 1 from jsonb_array_elements(u) e where e ->> 'title' = '세훈이 6개월 접종'), 'merge: folded event is gone');
+  perform pg_temp.check((select count(*) = 3 from jsonb_array_elements(u) e where e ->> 'title' in ('2차 영유아검진', '독감 접종', '접종 주간') and e ->> 'source' = 'calendar'),
+                        'merge: another kind, another day and multi-day events stay');
+  perform pg_temp.check((select count(*) = 3 from jsonb_array_elements(public.care_appointments()) e where e ->> 'calendar' = '합치기'), 'merge: appointment list folds too');
+  -- 알밤보드에 시간이 있으면 그 시간이 이긴다
+  perform public.care_set_appointment(jsonb_build_object('id', x ->> 'id', 'on_date', v_day, 'at_time', '10:30', 'title', '예방접종', 'kind', 'vaccine', 'items', jsonb_build_array('독감 2차')));
+  select e into x from jsonb_array_elements(public.care_upcoming(50)) e where e ->> 'on_date' = v_day::text and e ->> 'source' = 'board';
+  perform pg_temp.check(x ->> 'at_time' = '10:30', 'merge: the board time wins');
+  -- 알밤보드 일정을 지우면 캘린더 일정이 다시 나온다
+  perform public.care_cancel_appointment((x ->> 'id')::uuid);
+  perform pg_temp.check(exists (select 1 from jsonb_array_elements(public.care_upcoming(50)) e where e ->> 'title' = '세훈이 6개월 접종' and e ->> 'kind' = 'vaccine'),
+                        'merge: without the board row the calendar event is back');
+  perform public.care_remove_calendar(v_cal);
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+do $$ begin
+  set local role authenticated;
+  perform * from public.care_merged_appointments(current_date, current_date);
+  raise exception 'FAIL: inner merge function callable';
+exception when insufficient_privilege then raise notice 'ok - inner merge function is not callable directly';
+end $$;
+
 \echo 'ALL SQL TESTS PASSED'
