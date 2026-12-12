@@ -96,6 +96,7 @@ albam/
 │  ├─ vaccines.js          표준예방접종일정표: 생일로 시기를 세고 맞은 기록·예약과 맞춰 본다 (순수 함수)
 │  ├─ checkups.js          영유아 건강검진 시기: 생일로 검진 기간을 세고 받은 기록·예약과 맞춰 본다 (순수 함수)
 │  ├─ todos.js             할 일: 다음 날짜 nextDue()·글 repeatText()·dueText()·묶기 groupTodos()·칸 → 저장 buildTodo()(순수 함수), 받은 목록 createTodoStore()
+│  ├─ stock.js             재고(기저귀): 합계·며칠분·주문할 날 summarize()·글 summaryText()·칸 → 저장 buildStockItem()(순수 함수), 받은 재고 createStockStore()
 │  ├─ growth.js            성장 백분위: 체중·키를 WHO 기준으로, 기본 나이·교정 나이 (순수 함수)
 │  ├─ growth-data.js       WHO 성장 기준 0~24개월 월별 L·M·S (tools/make_growth_data.py 가 만듦)
 │  ├─ voice-parse.js       음성 문장 → 기록 (순수 함수)
@@ -173,6 +174,7 @@ albam/
 │  ├─ 028_todos.sql         할 일(한 번짜리 + 되풀이) care_todos · care_todo_log · care_todos() · care_set_todo() · care_done_todo() · care_cancel_todo()
 │  ├─ 029_calendar.sql      아이폰 캘린더 가져오기: care_calendars · care_calendar_events, care_upcoming()·care_appointments() 에 섞기. 설정은 docs/CALENDAR.md
 │  ├─ 030_calendar_merge.sql 알밤보드 일정과 캘린더 일정이 같은 날 같은 일(접종끼리·검진끼리)이면 한 줄로: care_event_topic, care_upcoming()·care_appointments() 다시 정의
+│  ├─ 031_stock.sql         재고(기저귀, 단계별) care_stock_items · care_stock_moves · care_stock() · care_set_stock_item() · care_stock_move() · care_stock_arrive() · care_use_stock_item() · care_cancel_stock_item() · care_set_stock_days()
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)
@@ -367,6 +369,12 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - 화면: 미리부터 띄우지 않고 **이틀 전부터**(`config.js upcomingNoticeDays`) 보인다. 시계 쪽 나이 아랫줄에 "12월 22일 화 예방접종 D-2 · 헥사심 3차 외 3", 대시보드는 나이 줄 자리에 "예방접종 D-2 · 헥사심 3차 외 3"(`ui/upcoming.js`). 그날이면 "오늘", 하루 전 "내일". 지나면 나이 줄로 돌아온다. 넣는 화면은 아직 없어 SQL Editor 에서 넣는다:
   `select public.care_set_appointment('{"on_date":"2026-12-22","title":"예방접종","items":["헥사심 3차","독감 1차"]}');`(로그인한 가족으로) 또는 표에 바로 `insert`.
 - 예방접종은 교정 나이가 아니라 태어난 날 기준으로 맞는다. 맞은 접종은 `care_events`의 `vaccine` 기록(백신 하나에 한 줄, `detail.vaccine`·`dose`·`hospital`).
+
+**재고**(031): 기저귀를 단계·상품마다 한 줄(`care_stock_items`)로 두고, 들고 남(`care_stock_moves`: `count` 세어 넣기 / `in` 들어옴 / `order` 주문함·오는 중)을 적는다.
+- 남은 수 = 마지막으로 센 수 + 그 뒤 들어온 수 − 그 뒤 기저귀 기록 수. **쓰는 중(`state = using`)인 품목 하나만** 줄어들고, 쓰기 시작한 때(`used_from`) 뒤의 기록만 센다. 기록 없이 간 기저귀만큼 벌어지므로 다시 세어 넣으면 그때부터 새로 센다.
+- `care_stock() → {"today", "lead_days", "spare_days", "rates": {"diaper": 7.9}, "items": [{id, kind, name, size, state, qty, coming, counted_qty, counted_at, used, orders}]}`. `rates.diaper` 는 어제까지 7일의 하루 평균 기저귀 기록 수. 합계·며칠분·주문할 날은 화면이 센다(`src/stock.js summarize`): 주문할 날 = (지금 있는 것 + 오는 중)을 다 쓰는 날 − (배송 `stock_lead_days` + 여유 `stock_spare_days`, `care_settings`).
+- `care_use_stock_item(id)`: 다른 품목으로 바꿔 쓰기. 쓰던 것은 그때 남은 수로 세어 넣어 굳힌다. `care_stock_arrive(id, arrived)`: 오는 중 → 들어옴(false 는 되돌리기).
+- 폰 화면은 할 일·일정 쪽 맨 위(`m/stock.js`). 분유(ml → g 환산)와 "주문할 날에 오늘 할 일로 띄우기"는 아직 없다. 종류를 늘릴 때는 `care_stock_items.kind` 의 check 와 `care_stock_qty()` 의 소모 계산에 더한다.
 
 **할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
 - `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).

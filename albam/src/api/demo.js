@@ -75,6 +75,9 @@ class DemoServer {
   /** 할 일: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/028 을 흉내 낸다 */
   todos = null;
   todoLog = [];
+  /** 재고: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/031 을 흉내 낸다 */
+  stock = null;
+  stockDays = { lead_days: 2, spare_days: 3 };
   /** 연결한 캘린더: 미리 보기라 진짜로 읽지는 않고, 연결하면 닷새 뒤 '가족 모임'(이틀 동안) 하나가 생긴다 */
   calendars = [];
 
@@ -165,6 +168,38 @@ class DemoServer {
         this.todoList();
         this.todos = this.todos.filter((t) => t.id !== args.p_id);
         return { status: 'cancelled', id: args.p_id };
+      case 'care_stock': return this.stockList();
+      case 'care_set_stock_item': return this.setStockItem(args.p);
+      case 'care_stock_move': {
+        const item = this.stockItems().find((i) => i.id === args.p.item_id);
+        if (!item) return { status: 'not_found', id: args.p.item_id };
+        const id = crypto.randomUUID();
+        item.moves.push({ id, type: args.p.type, qty: args.p.qty, at: new Date().toISOString() });
+        return { status: 'saved', id };
+      }
+      case 'care_stock_arrive': {
+        const move = this.stockItems().flatMap((i) => i.moves).find((m) => m.id === args.p_id && m.type === (args.p_arrived === false ? 'in' : 'order'));
+        if (!move) return { status: 'not_found', id: args.p_id };
+        Object.assign(move, args.p_arrived === false ? { type: 'order' } : { type: 'in', at: new Date().toISOString() });
+        return { status: args.p_arrived === false ? 'undone' : 'arrived', id: args.p_id };
+      }
+      case 'care_use_stock_item': {
+        const item = this.stockItems().find((i) => i.id === args.p_id);
+        if (!item) return { status: 'not_found', id: args.p_id };
+        if (item.state === 'using') return { status: 'already', id: args.p_id };
+        for (const old of this.stock.filter((i) => i.state === 'using')) {
+          old.moves.push({ id: crypto.randomUUID(), type: 'count', qty: Math.max(0, this.stockQty(old).qty), at: new Date().toISOString() });
+          Object.assign(old, { state: 'waiting', used_from: null });
+        }
+        Object.assign(item, { state: 'using', used_from: new Date().toISOString() });
+        return { status: 'using', id: args.p_id };
+      }
+      case 'care_cancel_stock_item':
+        this.stock = this.stockItems().filter((i) => i.id !== args.p_id);
+        return { status: 'cancelled', id: args.p_id };
+      case 'care_set_stock_days':
+        this.stockDays = { lead_days: args.p_lead, spare_days: args.p_spare };
+        return { status: 'saved', ...this.stockDays };
       case 'care_set_sleep_end': return this.setSleepEnd(args.p_id, args.p_ended_at);
       case 'care_voice_log': {   // 호출어 시험 기록: 미리 보기에서는 화면 시험용으로만 남긴다
         const log = (window.__albamVoiceLog ??= []);
@@ -301,6 +336,50 @@ class DemoServer {
     real.done_at = new Date().toISOString();
     if (t.repeat) real.due_date = dueAfterDone(t, today);
     return { status: 'done', id, due_date: real.due_date };
+  }
+
+  // ── 재고 ──
+  /** 미리 보기: 쓰는 중인 3단계 65매, 와 있는 4단계 104매, 오는 중인 4단계 216매. 하루 8매로 친다 */
+  stockItems() {
+    const at = new Date().toISOString();
+    const move = (type, qty) => ({ id: crypto.randomUUID(), type, qty, at });
+    this.stock ??= [
+      { id: 'demo-stock-1', kind: 'diaper', name: '맥스드라이 밴드', size: '3단계', state: 'using', used_from: at, moves: [move('count', 65)] },
+      { id: 'demo-stock-2', kind: 'diaper', name: '맥스드라이 팬티', size: '4단계', state: 'waiting', used_from: null, moves: [move('count', 104)] },
+      { id: 'demo-stock-3', kind: 'diaper', name: '네이처메이드 밤부 팬티', size: '4단계', state: 'waiting', used_from: null, moves: [move('order', 216)] },
+    ];
+    return this.stock;
+  }
+
+  /** 남은 수: 마지막으로 센 수 + 그 뒤 들어온 수 − 그 뒤(쓰기 시작한 뒤) 기저귀 기록 수 */
+  stockQty(item) {
+    const count = item.moves.filter((m) => m.type === 'count').sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+    const added = item.moves.filter((m) => m.type === 'in' && (!count || m.at > count.at)).reduce((n, m) => n + m.qty, 0);
+    const since = [count?.at, item.used_from].filter(Boolean).sort().pop() || '';
+    const used = item.state === 'using' ? this.live().filter((e) => e.kind === 'diaper' && new Date(e.occurred_at).toISOString() > since && new Date(e.occurred_at) <= new Date()).length : 0;
+    return { qty: (count?.qty ?? 0) + added - used, counted_qty: count?.qty ?? 0, counted_at: count?.at ?? null, used };
+  }
+
+  stockList() {
+    const items = [...this.stockItems()].sort((a, b) => (a.size || '').localeCompare(b.size || '')).map((i) => {
+      const orders = i.moves.filter((m) => m.type === 'order').map(({ id, qty, at }) => ({ id, qty, at }));
+      return { id: i.id, kind: i.kind, name: i.name, size: i.size, state: i.state, ...this.stockQty(i), coming: orders.reduce((n, m) => n + m.qty, 0), orders };
+    });
+    return { today: this.todayKey(), ...this.stockDays, rates: { diaper: 8 }, items };
+  }
+
+  setStockItem(p) {
+    const name = String(p.name || '').trim();
+    if (!name) throw new Error('bad_stock');
+    const old = this.stockItems().find((i) => i.id === p.id);
+    if (old) { Object.assign(old, { name, size: p.size || null }); return { status: 'saved', id: old.id }; }
+    const at = new Date().toISOString();
+    const first = !this.stock.some((i) => i.state === 'using');
+    const item = { id: crypto.randomUUID(), kind: 'diaper', name, size: p.size || null, state: first ? 'using' : 'waiting', used_from: first ? at : null, moves: [] };
+    if (p.qty != null) item.moves.push({ id: crypto.randomUUID(), type: 'count', qty: p.qty, at });
+    if (p.coming) item.moves.push({ id: crypto.randomUUID(), type: 'order', qty: p.coming, at });
+    this.stock.push(item);
+    return { status: 'saved', id: item.id };
   }
 
   /** 측정 기록: 미리 보기라 지난번 값 두 개를 넣어 둔다(성별도 예시) */

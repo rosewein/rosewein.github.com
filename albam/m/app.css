@@ -214,6 +214,21 @@ body.light { --corrected: #3f5fae; }
 #calSync { align-self: flex-start; margin-top: 8px; }
 #calList { display: flex; flex-direction: column; }
 
+/* 재고: 요약(남은 수·며칠분·주문할 날) 아래에 단계별 품목. 쓰는 중인 것은 이름을 굵게(색만으로 가르지 않는다) */
+#stockList, #stockEditFields { display: flex; flex-direction: column; }
+#stockEditFields { gap: 12px; }
+#stockSum { border-top: 0; }
+#stockSum .body, .rec.stock .body { display: flex; flex-direction: column; min-width: 0; }
+#stockSum .val { font-size: 18px; }
+#stockOrder { color: var(--accent); }
+#stockOrder.due { color: var(--warn); font-weight: 600; }
+.rec.stock { grid-template-columns: 1fr auto 12px; }
+.rec.stock .name { overflow-wrap: anywhere; }
+.rec.stock.using .name { font-weight: 600; color: var(--strong); }
+.rec.stock .hint.warn { color: var(--warn); }
+.todoGroup + .rec { border-top: 0; }
+#stockMove button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
 /* 설정 쪽 */
 .secHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .secHead h2 { margin: 0; }

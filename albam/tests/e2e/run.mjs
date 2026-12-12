@@ -1160,6 +1160,58 @@ async function phoneFlow(browser, base) {
   check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20›$/.test(await text(page, '#apptList')), `일정 목록 (${await text(page, '#apptList')})`);
   check(await noOverflow() && (await small()).length === 0, `할 일·일정 쪽: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await shot(page, 'phone-plan');
+  // 재고(기저귀): 단계별 남은 수, 며칠분, 주문할 날(미리 보기: 3단계 65매 쓰는 중, 4단계 104매, 4단계 216매 오는 중, 하루 8매)
+  const stockRows = () => page.$$eval('#stockList > *', (r) => r.map((x) => x.textContent).join(' | '));
+  await page.waitForFunction(() => document.querySelectorAll('#stockList .rec.stock').length === 3);
+  check(await stockRows() === '3단계 | 맥스드라이 밴드쓰는 중65매› | 4단계 | 맥스드라이 팬티104매› | 네이처메이드 밤부 팬티오는 중 216매0매›', `재고 단계별 (${await stockRows()})`);
+  check(await text(page, '#stockHead') === '169매 · 21일분' && /^하루 8매\(지난 7일\) · \d+월 \d+일 .쯤 다 써요$/.test(await text(page, '#stockSub'))
+    && /^오는 중 216매 · 주문은 \d+월 \d+일 .까지 \(D-43\)$/.test(await text(page, '#stockOrder')), `재고 요약 (${await text(page, '#stockHead')} / ${await text(page, '#stockSub')} / ${await text(page, '#stockOrder')})`);
+  // 도착했어요: 오는 중 → 재고. [취소]로 되돌린다
+  await page.click('#stockList [aria-label="4단계 네이처메이드 밤부 팬티 고치기"]');
+  check(await text(page, '#stockTitle') === '기저귀 고치기' && await text(page, '#stockArrive') === '도착했어요 · 216매' && await page.isVisible('#stockUse') && !(await page.isVisible('#stockNewFields')), '재고 고치기 창: 도착·바꿔 쓰기');
+  check((await small()).length === 0, `재고 창: 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.click('#stockArrive');
+  await page.waitForFunction(() => document.querySelector('#stockHead').textContent === '385매 · 48일분');
+  check(/네이처메이드 밤부 팬티216매›$/.test(await stockRows()) && /^주문은 .*\(D-43\)$/.test(await text(page, '#stockOrder')), `도착하면 재고로 (${await stockRows()})`);
+  await page.click('#undoBtn');
+  await page.waitForFunction(() => document.querySelector('#stockHead').textContent === '169매 · 21일분');
+  await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
+  // 바꿔 쓰기: 쓰는 중이 옮겨 간다. 그 뒤의 기저귀 기록은 새것에서 줄어든다
+  await page.click('#stockList [aria-label="4단계 맥스드라이 팬티 고치기"]');
+  await page.click('#stockUse');
+  await page.waitForFunction(() => document.querySelector('#stockList .rec.stock.using')?.textContent === '맥스드라이 팬티쓰는 중104매›');
+  check(/^3단계 \| 맥스드라이 밴드65매›/.test(await stockRows()), `바꿔 쓰면 쓰던 것은 남은 수 그대로 (${await stockRows()})`);
+  // 다시 세기·들어옴
+  await page.click('#stockList [aria-label="3단계 맥스드라이 밴드 고치기"]');
+  check(/^지금 65매 · \d+월 \d+일 .에 65매로 셈$/.test(await text(page, '#stockInfo')) && !(await page.isVisible('#stockArrive')), `재고 창 설명 (${await text(page, '#stockInfo')})`);
+  await page.fill('#stockQty', '60');
+  await page.click('#stockForm button[type=submit]');
+  await page.waitForFunction(() => /맥스드라이 밴드60매›/.test(document.querySelector('#stockList').textContent));
+  await page.click('#stockList [aria-label="3단계 맥스드라이 밴드 고치기"]');
+  await page.click('#stockMove [data-move="in"]');
+  check(await text(page, '#stockQtyLabel') === '들어온 수(매)', '들어옴을 고르면 칸 이름이 바뀜');
+  await page.fill('#stockQty', '36');
+  await page.click('#stockForm button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#stockHead').textContent === '200매 · 25일분');
+  // 새 품목
+  await page.click('#stockAdd');
+  check(await text(page, '#stockTitle') === '기저귀 넣기' && await page.isVisible('#stockNewFields') && !(await page.isVisible('#stockEditFields')) && !(await page.isVisible('#stockDelete')), '재고 넣기 창');
+  await page.fill('#stockName', '밤부 팬티');
+  await page.click('#stockForm button[type=submit]');
+  check(await text(page, '#stockMsg') === '지금 있는 수나 오는 중인 수를 넣어 주세요', '수 없는 품목은 안 넣음');
+  await page.fill('#stockSize', '5단계');
+  await page.fill('#stockNow', '40');
+  await page.click('#stockForm button[type=submit]');
+  await page.waitForFunction(() => /5단계 \| 밤부 팬티40매›$/.test([...document.querySelectorAll('#stockList > *')].map((x) => x.textContent).join(' | ')));
+  check(await text(page, '#stockHead') === '240매 · 30일분', `새 품목이 합계에 (${await text(page, '#stockHead')})`);
+  // 주문 기준: 배송·여유를 늘리면 주문할 날이 당겨진다
+  await page.click('#stockSum');
+  check(await page.inputValue('#stockLead') === '2' && await page.inputValue('#stockSpare') === '3', '주문 기준 창: 배송 2일 + 여유 3일');
+  await page.fill('#stockSpare', '10');
+  await page.click('#stockDaysForm button[type=submit]');
+  await page.waitForFunction(() => /\(D-45\)$/.test(document.querySelector('#stockOrder').textContent));
+  check(await noOverflow() && (await small()).length === 0, `재고: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
   // 되풀이를 끝내면 다음 날짜로 넘어가고 끝낸 것에 남는다. [취소]로 되돌린다
   await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
   await page.waitForFunction(() => /^끝냈어요 · 젖병 소독 · 다음 \d+월 \d+일 .$/.test(document.querySelector('#noticeText').textContent));

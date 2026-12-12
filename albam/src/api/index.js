@@ -12,6 +12,7 @@
 //   getUpcoming() 다가오는 일정(예방접종 예약 등)
 //   getPhrases() · addPhrase() · removePhrase()  자주 쓰는 문구(기록에 눌러서 붙이는 메모)
 //   getTodos() · setTodo() · doneTodo() · cancelTodo()  할 일(한 번짜리 + 되풀이)
+//   getStock() · setStockItem() · stockMove() · stockArrive() · useStockItem() · cancelStockItem() · setStockDays()  재고(기저귀: 남은 수, 주문할 날)
 //   getCalendars() · setCalendar() · removeCalendar() · syncCalendars()  아이폰 캘린더 일정 가져오기(공개 캘린더 주소)
 // 기기를 바꿀 때(개인 폰, ESP32) 다시 짜야 하는 범위를 이 폴더로 줄이려는 것이다.
 // 미리 보기(?demo)도 이 함수를 그대로 쓰고, Supabase 대신 demo.js 의 가짜 서버만 끼운다.
@@ -248,6 +249,14 @@ export function createApi(cfg, { transport, storage = STORAGE.real } = {}) {
     setTodo: (p) => rest.rpc('care_set_todo', { p }),
     doneTodo: (id, done = true) => rest.rpc('care_done_todo', { p_id: id, p_done: done }),
     cancelTodo: (id) => rest.rpc('care_cancel_todo', { p_id: id }),
+    // 재고(supabase/031). 할 일처럼 연결돼 있을 때만 바꾼다(쌓아 두지 않는다)
+    getStock: () => rest.rpc('care_stock', {}),
+    setStockItem: (p) => rest.rpc('care_set_stock_item', { p }),
+    stockMove: (p) => rest.rpc('care_stock_move', { p }),
+    stockArrive: (id, arrived = true) => rest.rpc('care_stock_arrive', { p_id: id, p_arrived: arrived }),
+    useStockItem: (id) => rest.rpc('care_use_stock_item', { p_id: id }),
+    cancelStockItem: (id) => rest.rpc('care_cancel_stock_item', { p_id: id }),
+    setStockDays: (lead, spare) => rest.rpc('care_set_stock_days', { p_lead: lead, p_spare: spare }),
     // 아이폰 캘린더(029): 연결한 캘린더, 연결·고치기, 끊기, 지금 가져오기(Edge Function care-calendar). 연결돼 있을 때만
     getCalendars: () => rest.rpc('care_calendars', {}),
     setCalendar: (p) => rest.rpc('care_set_calendar', { p }),
