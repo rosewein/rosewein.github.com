@@ -38,6 +38,17 @@ test('예약: 12/22 의 헥사심·폐렴구균·로타텍 3차', () => {
   assert.equal(statusText(row('bcg', 1)), '맞음 7/7');
 });
 
+test('상품명: 줄 이름에 없는 것만 옆에 보인다(헥사심, 프리베나20). 예약에도', () => {
+  assert.deepEqual(['hepb', 'dtap', 'pcv', 'rv5', 'bcg'].map((k) => row(k, k === 'hepb' ? 2 : 1).product), ['헥사심', '헥사심', '', '', '']);
+  assert.equal(row('hepb', 1).product, '', '"B형간염 1차"는 줄 이름과 같아 안 보인다');
+  assert.equal(row('dtap', 3).product, '헥사심', '예약');
+  assert.equal(row('mmr', 1).product, '');
+  const named = vaccineStatus({ birth, sex: 'boy', now, records: [rec('2026-08-18', '프리베나20 1차'), rec('2026-10-20', '프리베나20 2차')],
+    appointments: [{ on_date: '2026-12-22', title: '예방접종', items: ['헥사심 3차', '프리베나20 3차'] }] });
+  const pcv = named.periods.flatMap((p) => p.rows).filter((r) => r.key === 'pcv');
+  assert.deepEqual(pcv.map((r) => [r.status, r.product]), [['done', '프리베나20'], ['done', '프리베나20'], ['booked', '프리베나20'], ['later', '']]);
+});
+
 test('로타바이러스는 맞은 백신 쪽 줄만(로타텍 3회), 남아에게 HPV 는 없다', () => {
   assert.ok(row('rv5', 3) && !row('rv1', 1));
   assert.ok(!row('hpv', 1));
