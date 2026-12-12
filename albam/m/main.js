@@ -15,6 +15,7 @@ import { isDaylight } from '../src/sun.js';
 import { createMeasures } from '../src/ui/measures.js';
 import { createUpcoming } from '../src/ui/upcoming.js';
 import { createTodoStore } from '../src/todos.js';
+import { createStockStore } from '../src/stock.js';
 import { createNotice } from './notice.js';
 import { createPhrases } from './phrases.js';
 import { setupHome } from './home.js';
@@ -23,6 +24,7 @@ import { setupRecords } from './records.js';
 import { setupStats } from './stats.js';
 import { setupSettings } from './settings.js';
 import { setupPlan } from './plan.js';
+import { setupStock } from './stock.js';
 import { setupPush } from './push.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -56,8 +58,9 @@ function main() {
     notify: (text, tone) => notice.show(text, tone),
   });
   ctx.todos = createTodoStore(ctx.api, DEMO ? 'albam.demo.todos' : 'albam.todos', ctx.now);
+  ctx.stock = createStockStore(ctx.api, DEMO ? 'albam.demo.stock' : 'albam.stock');
   ctx.toggleTodo = (t) => plan.toggleTodo(t);
-  ctx.openPlan = () => { showView('plan'); plan.show(); };
+  ctx.openPlan = () => { showView('plan'); plan.show(); stock.load(); };
   const home = setupHome(ctx);
   const entry = setupEntry(ctx);
   const records = setupRecords(ctx);
@@ -69,6 +72,7 @@ function main() {
   ctx.onChange = () => render();
   ctx.push = setupPush(ctx);
   const plan = setupPlan(ctx);
+  const stock = setupStock(ctx);
   const settings = setupSettings(ctx);
 
   // ── 쪽 바꾸기(아래 탭) ──
@@ -87,7 +91,7 @@ function main() {
   for (const b of document.querySelectorAll('#tabs [data-view]')) {
     b.addEventListener('click', () => {
       showView(b.dataset.view);
-      if (view === 'plan') plan.show();
+      if (view === 'plan') { plan.show(); stock.load(); }
       if (view === 'records') records.show();
       if (view === 'stats') stats.show();
       if (view === 'settings') settings.show();
@@ -156,6 +160,7 @@ function main() {
     if (view === 'records') records.reload();
     if (view === 'stats') stats.reload();
     if (view === 'settings') settings.show();
+    if (view === 'plan') stock.load();   // 기저귀를 넣으면 재고가 줄어든다
   }
 
   /** 기록 고치기(기록 쪽) */
@@ -243,6 +248,7 @@ function main() {
     ctx.upcoming.load().then(render);
     plan.loadTodos();
     plan.syncCalendars();
+    stock.load();
     ctx.push.sync();
   }
 
@@ -251,7 +257,7 @@ function main() {
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, cfg.pollSeconds * 1000);
   // 다른 폰에서 넣거나 끝낸 할 일: 화면으로 돌아올 때와 몇 분에 한 번 다시 받는다(창이 열려 있으면 건드리지 않는다)
   // 아이폰 캘린더에 넣은 새 일정도 그때 가져오게 한다(서버가 15분에 한 번만 읽는다)
-  const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) { plan.loadTodos(); plan.syncCalendars(); } };
+  const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) { plan.loadTodos(); plan.syncCalendars(); stock.load(); } };
   setInterval(reloadTodos, TODO_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); reloadTodos(); } });
   window.addEventListener('online', () => ctx.api.flush().then(refresh).catch(() => {}));

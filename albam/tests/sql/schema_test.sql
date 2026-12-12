@@ -1277,4 +1277,161 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - inner merge function is not callable directly';
 end $$;
 
+-- ── 재고(031): 남은 수 = 센 수 + 들어온 수 − 그 뒤 기저귀 기록 수, 쓰는 중인 것만 줄어든다 ──
+set role anon;
+do $$ begin
+  perform public.care_stock();
+  raise exception 'FAIL: anon stock';
+exception when insufficient_privilege then raise notice 'ok - anon cannot read stock';
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin
+  perform public.care_set_stock_item('{"name":"팬티","qty":10}');
+  raise exception 'FAIL: stranger stock';
+exception when insufficient_privilege then raise notice 'ok - stranger cannot add stock';
+end $$;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; l jsonb; a jsonb; b jsonb; c jsonb;
+  v_a uuid; v_b uuid; v_c uuid; v_order uuid;
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_rate numeric;
+  item text := 'select x from jsonb_array_elements($1 -> ''items'') x where x ->> ''id'' = $2::text';
+begin
+  select round(count(*) / 7.0, 1) into v_rate from public.care_events e
+  where e.kind = 'diaper' and e.deleted_at is null
+    and e.occurred_at >= (v_today - 7)::timestamp at time zone 'Asia/Seoul' and e.occurred_at < v_today::timestamp at time zone 'Asia/Seoul';
+  -- 첫 품목은 바로 쓰는 중, 다음 것은 기다리는 것
+  v_a := (public.care_set_stock_item('{"name":" 맥스드라이 밴드 ","size":"3단계","qty":65}') ->> 'id')::uuid;
+  v_b := (public.care_set_stock_item('{"name":"맥스드라이 팬티","size":"4단계","qty":104}') ->> 'id')::uuid;
+  v_c := (public.care_set_stock_item('{"name":"밤부 팬티","size":"4단계","coming":216}') ->> 'id')::uuid;
+  l := public.care_stock();
+  execute item into a using l, v_a; execute item into b using l, v_b; execute item into c using l, v_c;
+  perform pg_temp.check(l ->> 'today' = v_today::text and (l ->> 'lead_days')::int = 2 and (l ->> 'spare_days')::int = 3
+                        and (l -> 'rates' ->> 'diaper')::numeric = v_rate, 'stock: today, order days, daily rate of the last 7 days');
+  perform pg_temp.check(a ->> 'name' = '맥스드라이 밴드' and a ->> 'state' = 'using' and (a ->> 'qty')::numeric = 65 and b ->> 'state' = 'waiting' and (b ->> 'qty')::numeric = 104,
+                        'stock: first item is in use, the next waits');
+  perform pg_temp.check((c ->> 'qty')::numeric = 0 and (c ->> 'coming')::numeric = 216 and jsonb_array_length(c -> 'orders') = 1, 'stock: ordered is coming, not in stock');
+  perform pg_temp.check(l -> 'items' -> 0 ->> 'id' = v_a::text, 'stock: sorted by size');
+
+  -- 기저귀 기록 둘: 쓰는 중인 것만 줄어든다. 쓰기 시작하기 전의 기록·지운 기록·다른 종류는 세지 않는다
+end $$;
+-- (do 하나가 한 트랜잭션이라 now() 가 멈춰 있다. 시간이 흘러야 하는 데서 끊는다)
+do $$
+declare
+  r jsonb; l jsonb; a jsonb; b jsonb; c jsonb;
+  v_a uuid := (select id from public.care_stock_items where name = '맥스드라이 밴드' and deleted_at is null);
+  v_b uuid := (select id from public.care_stock_items where name like '맥스드라이 팬티%' and deleted_at is null);
+  v_c uuid := (select id from public.care_stock_items where name = '밤부 팬티' and deleted_at is null);
+  v_order uuid;
+  item text := 'select x from jsonb_array_elements($1 -> ''items'') x where x ->> ''id'' = $2::text';
+begin
+  perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'force', true));
+  r := public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"poo"}'::jsonb, 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'occurred_at', now() - interval '1 hour', 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 100, 'force', true));
+  l := public.care_stock();
+  execute item into a using l, v_a; execute item into b using l, v_b;
+  perform pg_temp.check((a ->> 'qty')::numeric = 63 and (a ->> 'used')::numeric = 2 and (a ->> 'counted_qty')::numeric = 65 and (b ->> 'qty')::numeric = 104,
+                        'stock: diaper records reduce only the item in use');
+  perform public.care_cancel_event((r ->> 'id')::uuid);
+  execute item into a using public.care_stock(), v_a;
+  perform pg_temp.check((a ->> 'qty')::numeric = 64, 'stock: a cancelled record comes back');
+
+  -- 들어옴은 더하고, 다시 세면 그때부터 새로
+  perform public.care_stock_move(jsonb_build_object('item_id', v_a, 'type', 'in', 'qty', 30));
+  execute item into a using public.care_stock(), v_a;
+  perform pg_temp.check((a ->> 'qty')::numeric = 94, 'stock: in adds');
+  perform public.care_stock_move(jsonb_build_object('item_id', v_a, 'type', 'count', 'qty', 60));
+  execute item into a using public.care_stock(), v_a;
+  perform pg_temp.check((a ->> 'qty')::numeric = 60 and (a ->> 'used')::numeric = 0, 'stock: counting again starts over');
+
+  -- 도착: 오는 중 → 재고, 되돌리기
+  v_order := (public.care_stock() -> 'items' -> 2 -> 'orders' -> 0 ->> 'id')::uuid;
+  perform pg_temp.check(public.care_stock_arrive(v_order) ->> 'status' = 'arrived', 'stock: arrive');
+  execute item into c using public.care_stock(), v_c;
+  perform pg_temp.check((c ->> 'qty')::numeric = 216 and (c ->> 'coming')::numeric = 0, 'stock: arrived order is in stock');
+  perform pg_temp.check(public.care_stock_arrive(v_order) ->> 'status' = 'not_found', 'stock: arrive twice does nothing');
+  perform pg_temp.check(public.care_stock_arrive(v_order, false) ->> 'status' = 'undone', 'stock: undo arrive');
+  execute item into c using public.care_stock(), v_c;
+  perform pg_temp.check((c ->> 'qty')::numeric = 0 and (c ->> 'coming')::numeric = 216, 'stock: undone order is coming again');
+
+  -- 바꿔 쓰기: 쓰던 것은 남은 수로 굳고, 새것에서 줄어든다
+  perform pg_temp.check(public.care_use_stock_item(v_b) ->> 'status' = 'using' and public.care_use_stock_item(v_b) ->> 'status' = 'already', 'stock: switch');
+end $$;
+do $$
+declare
+  r jsonb; l jsonb; a jsonb; b jsonb; c jsonb;
+  v_a uuid := (select id from public.care_stock_items where name = '맥스드라이 밴드' and deleted_at is null);
+  v_b uuid := (select id from public.care_stock_items where name like '맥스드라이 팬티%' and deleted_at is null);
+  v_c uuid := (select id from public.care_stock_items where name = '밤부 팬티' and deleted_at is null);
+  v_order uuid;
+  item text := 'select x from jsonb_array_elements($1 -> ''items'') x where x ->> ''id'' = $2::text';
+begin
+  perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'force', true));
+  l := public.care_stock();
+  execute item into a using l, v_a; execute item into b using l, v_b;
+  perform pg_temp.check(a ->> 'state' = 'waiting' and (a ->> 'qty')::numeric = 60 and b ->> 'state' = 'using' and (b ->> 'qty')::numeric = 103,
+                        'stock: after the switch the new item is reduced');
+  perform pg_temp.check((select count(*) from public.care_stock_items where state = 'using' and deleted_at is null) = 1, 'stock: one item in use');
+
+  -- 고치기·주문 기준·지우기·잘못된 입력
+  perform public.care_set_stock_item(jsonb_build_object('id', v_b, 'name', '맥스드라이 팬티 남아', 'size', '4단계'));
+  execute item into b using public.care_stock(), v_b;
+  perform pg_temp.check(b ->> 'name' = '맥스드라이 팬티 남아' and b ->> 'state' = 'using' and (b ->> 'qty')::numeric = 103, 'stock: rename keeps state and count');
+  perform public.care_set_stock_days(1, 5);
+  l := public.care_stock();
+  perform pg_temp.check((l ->> 'lead_days')::int = 1 and (l ->> 'spare_days')::int = 5, 'stock: order days saved');
+  perform public.care_set_stock_days(2, 3);
+  r := public.care_cancel_stock_item(v_c);
+  perform pg_temp.check(r ->> 'status' = 'cancelled' and jsonb_array_length(public.care_stock() -> 'items') = 2, 'stock: cancel item');
+  perform pg_temp.check(public.care_stock_move(jsonb_build_object('item_id', v_c, 'type', 'in', 'qty', 1)) ->> 'status' = 'not_found', 'stock: no move on a cancelled item');
+  begin
+    perform public.care_stock_move(jsonb_build_object('item_id', v_a, 'type', 'in', 'qty', 0));
+    raise exception 'FAIL: zero in';
+  exception when invalid_parameter_value then raise notice 'ok - stock: zero in rejected';
+  end;
+  begin
+    perform public.care_set_stock_item('{"name":"","qty":1}');
+    raise exception 'FAIL: nameless stock';
+  exception when invalid_parameter_value then raise notice 'ok - stock: nameless item rejected';
+  end;
+  perform public.care_cancel_stock_item(v_a);
+  perform public.care_cancel_stock_item(v_b);
+  -- 분유: 통·스푼 무게가 있어야 넣는다. 800g 통, 4.5g 스푼, 스푼의 완성량 33.3ml → 한 통에 5920ml
+  begin
+    perform public.care_set_stock_item('{"kind":"formula","name":"압타밀","qty":2}');
+    raise exception 'FAIL: formula without pack';
+  exception when invalid_parameter_value then raise notice 'ok - stock: formula needs pack and scoop';
+  end;
+  perform public.care_set_stock_item('{"kind":"formula","name":"압타밀","size":"2단계","qty":2,"coming":1.5,"pack_g":800,"scoop_g":4.5,"scoop_ml":33.3}');
+  l := public.care_stock();
+  a := l -> 'items' -> 0;
+  perform pg_temp.check(jsonb_array_length(l -> 'items') = 1 and a ->> 'kind' = 'formula' and a ->> 'state' = 'using' and (a ->> 'qty')::numeric = 2
+                        and (a ->> 'coming')::numeric = 1.5 and (a ->> 'per')::numeric = 5920 and (l -> 'rates' ->> 'formula') is not null,
+                        'stock: formula item is in use next to diapers, one can makes 5920ml');
+end $$;
+do $$
+declare a jsonb;
+begin
+  -- 수유 592ml = 0.1통. 모유·유축 수유와 기저귀는 세지 않는다
+  perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 592, 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 100, 'detail', '{"method":"pumped"}'::jsonb, 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'force', true));
+  a := public.care_stock() -> 'items' -> 0;
+  perform pg_temp.check((a ->> 'qty')::numeric = 1.9 and (a ->> 'used')::numeric = 0.1, 'stock: formula feeds reduce cans, pumped milk does not');
+  perform public.care_cancel_stock_item((a ->> 'id')::uuid);
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+do $$ begin
+  set local role authenticated;
+  perform * from public.care_stock_qty(gen_random_uuid());
+  raise exception 'FAIL: stock qty callable';
+exception when insufficient_privilege then raise notice 'ok - stock qty is not callable directly';
+end $$;
+
 \echo 'ALL SQL TESTS PASSED'
