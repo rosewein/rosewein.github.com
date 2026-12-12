@@ -5,7 +5,8 @@
 //                       ○ 젖병 소독 · 매일                  오늘
 //     언제든            ○ 카시트 알아보기
 //     앞으로            ○ 분리수거 · 매주 화·금             D-3
-//     끝낸 것           ✓ 젖병 소독 · 매일       오후 7:02 완료  ← 끝낸 때(한국 시간). ✓ 를 누르면 되돌린다
+//     끝낸 것           ✓ 젖병 소독 · 육아 · 매일 · 오늘 2회 · 3시간 전   오후 7:02 완료  ← 끝낸 때(한국 시간). ✓ 를 누르면 되돌린다
+//   맨 위 '오늘 한눈에'는 m/glance.js. 할 일 창의 분류(육아·집안일·업무·개인·식사)는 다시 누르면 빠진다
 //   일정                                             [+ 일정 넣기]
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
 //     지난 2주 안의 일정도 남아 있다("3일 지남"): 접종한 날 [맞았어요]를 잊어도 나중에 옮길 수 있게
@@ -20,7 +21,8 @@
 
 import { SOURCE } from '../src/domain.js';
 import { describeAppointment } from '../src/ui/upcoming.js';
-import { buildTodo, repeatText, dueText, dateText, doneText, isDone } from '../src/todos.js';
+import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel } from '../src/todos.js';
+import { setupGlance } from './glance.js';
 import { dayKey } from './records.js';
 
 const $ = (s) => document.querySelector(s);
@@ -114,8 +116,8 @@ export function syncedText(at, now) {
   return min < 1 ? '방금 가져옴' : min < 60 ? `${min}분 전에 가져옴` : min < 1440 ? `${Math.floor(min / 60)}시간 전에 가져옴` : `${Math.floor(min / 1440)}일 전에 가져옴`;
 }
 
-/** 할 일 한 줄의 작은 글: "매주 화·금 · 압타밀 2통"(순수 함수) */
-export const todoSub = (t) => [repeatText(t), t.note].filter(Boolean).join(' · ');
+/** 할 일 한 줄의 작은 글: "집안일 · 매주 화·금 · 오늘 1회 · 2시간 전 · 압타밀 2통"(now 가 있으면 오늘 횟수도, 순수 함수) */
+export const todoSub = (t, now) => [categoryLabel(t.category), repeatText(t), now ? todayCountText(t, now) : '', t.note].filter(Boolean).join(' · ');
 
 /**
  * 할 일 한 줄(입력 쪽의 '오늘 할 일'도 같은 줄을 쓴다)
@@ -123,7 +125,7 @@ export const todoSub = (t) => [repeatText(t), t.note].filter(Boolean).join(' · 
  * @param {string} today
  * @param {{onCheck: (t: object) => void, onOpen?: (t: object) => void}} on
  */
-export function todoRow(t, today, { onCheck, onOpen }) {
+export function todoRow(t, today, { onCheck, onOpen, now }) {
   const done = isDone(t, today);
   const left = done ? doneText(t.done_at, today) : dueText(t, today);
   const row = el('div', `todo${done ? ' done' : ''}${!done && t.due_date && t.due_date < today ? ' over' : ''}`);
@@ -133,7 +135,7 @@ export function todoRow(t, today, { onCheck, onOpen }) {
   check.addEventListener('click', () => onCheck(t));
   const body = el(onOpen ? 'button' : 'div', 'body');
   body.append(el('span', 'name', t.title));
-  const sub = todoSub(t);
+  const sub = todoSub(t, now);
   if (sub) body.append(el('span', 'hint', sub));
   if (onOpen) { body.setAttribute('aria-label', `${t.title} 고치기`); body.addEventListener('click', () => onOpen(t)); }
   row.append(check, body);
@@ -156,6 +158,8 @@ export function setupPlan(ctx) {
   let todoDeleteUntil = 0;
   let repeat = '';
   let days = [];
+  let category = '';
+  const glance = setupGlance(ctx);
 
   function renderTodos() {
     const today = ctx.todos.today();
@@ -164,7 +168,7 @@ export function setupPlan(ctx) {
     for (const [key, label] of GROUPS) {
       if (!groups[key].length) continue;
       nodes.push(el('div', 'todoGroup', key === 'now' || key === 'done' ? `${label} ${groups[key].length}` : label));
-      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo })));
+      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo, now: ctx.now() })));
     }
     $('#todoList').replaceChildren(...nodes);
     $('#todoEmpty').hidden = nodes.length > 0;
@@ -173,6 +177,7 @@ export function setupPlan(ctx) {
   async function loadTodos() {
     const ok = await ctx.todos.load();
     renderTodos();
+    glance.load();
     if (!ok && !ctx.todos.list().length) $('#todoEmpty').textContent = '할 일을 못 받았어요. 연결을 확인해 주세요';
     ctx.onChange();
   }
@@ -192,6 +197,10 @@ export function setupPlan(ctx) {
 
   function renderTodoForm() {
     for (const b of document.querySelectorAll('#todoRepeat [data-repeat]')) b.classList.toggle('on', b.dataset.repeat === repeat);
+    for (const b of document.querySelectorAll('#todoCategory [data-category]')) {
+      b.classList.toggle('on', b.dataset.category === category);
+      b.setAttribute('aria-pressed', String(b.dataset.category === category));
+    }
     $('#todoDays').hidden = repeat !== 'weekly';
     for (const b of document.querySelectorAll('#todoDays [data-day]')) {
       const on = days.includes(Number(b.dataset.day));
@@ -210,6 +219,7 @@ export function setupPlan(ctx) {
     todoDeleteUntil = 0;
     repeat = t?.repeat ?? '';
     days = t?.repeat === 'weekly' ? [...(t.repeat_days || [])] : [];
+    category = t?.category ?? '';
     $('#todoTitle').textContent = t ? '할 일 고치기' : '할 일 넣기';
     $('#todoName').value = t?.title ?? '';
     $('#todoDate').value = t?.due_date ?? '';
@@ -225,6 +235,9 @@ export function setupPlan(ctx) {
   for (const b of document.querySelectorAll('#todoRepeat [data-repeat]')) {
     b.addEventListener('click', () => { repeat = b.dataset.repeat; $('#todoMsg').textContent = ''; renderTodoForm(); });
   }
+  for (const b of document.querySelectorAll('#todoCategory [data-category]')) {
+    b.addEventListener('click', () => { category = category === b.dataset.category ? '' : b.dataset.category; renderTodoForm(); });
+  }
   for (const b of document.querySelectorAll('#todoDays [data-day]')) {
     b.addEventListener('click', () => {
       const d = Number(b.dataset.day);
@@ -235,7 +248,7 @@ export function setupPlan(ctx) {
   $('#todoForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const { p, error } = buildTodo({ id: editingTodo?.id, title: $('#todoName').value, note: $('#todoNote').value, repeat,
-      due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value });
+      due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category });
     if (error) { $('#todoMsg').textContent = error; return; }
     try { await ctx.api.setTodo(p); } catch (err) { $('#todoMsg').textContent = '저장 못 했어요. 연결을 확인해 주세요'; return; }
     todoDialog.close();

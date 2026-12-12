@@ -10,6 +10,9 @@ const DAY_MS = 86400000;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 export const REPEATS = ['daily', 'weekly', 'every', 'monthly'];
 export const TITLE_MAX = 60;
+/** 분류(supabase/036). 순서가 화면 순서 */
+export const CATEGORIES = Object.freeze([['baby', '육아'], ['house', '집안일'], ['work', '업무'], ['me', '개인'], ['meal', '식사']]);
+export const categoryLabel = (key) => CATEGORIES.find(([k]) => k === key)?.[1] ?? '';
 const EVERY_MIN = 2;
 const EVERY_MAX = 365;
 
@@ -106,6 +109,21 @@ export function doneText(doneAt, today) {
   return `${day}${clock} 완료`;
 }
 
+/**
+ * 되풀이 할 일의 오늘 횟수와 마지막으로 한 뒤 지난 시간: "오늘 2회 · 2시간 42분 전". 오늘 안 했으면 ''(순수 함수)
+ * @param {{repeat?: string|null, today_count?: number, done_at?: string|null}} t
+ * @param {Date} now
+ */
+export function todayCountText(t, now) {
+  const n = Number(t.today_count) || 0;
+  if (!t.repeat || n < 1 || !t.done_at) return '';
+  const min = Math.max(0, Math.floor((now - new Date(t.done_at)) / 60000));
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  const ago = min < 1 ? '방금' : `${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''} 전`;
+  return `오늘 ${n}회 · ${ago}`;
+}
+
 /** 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면 */
 export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
 
@@ -138,11 +156,12 @@ export function groupTodos(list, today) {
  * @param {{id?: string|null, title: string, note?: string, repeat?: string, due_date?: string, repeat_days?: number[], repeat_every?: number|string}} f
  * @returns {{p?: object, error?: string}}
  */
-export function buildTodo({ id = null, title, note = '', repeat = '', due_date = '', repeat_days = [], repeat_every = '' }) {
+export function buildTodo({ id = null, title, note = '', repeat = '', due_date = '', repeat_days = [], repeat_every = '', category = '' }) {
   const name = String(title || '').trim();
   if (!name) return { error: '무슨 일인지 써 주세요' };
   if (name.length > TITLE_MAX) return { error: `${TITLE_MAX}자까지 쓸 수 있어요` };
-  const p = { title: name, note: String(note || '').trim(), due_date: due_date || '' };
+  if (category && !CATEGORIES.some(([k]) => k === category)) return { error: '분류를 다시 골라 주세요' };
+  const p = { title: name, note: String(note || '').trim(), due_date: due_date || '', category: category || '' };
   if (repeat) {
     if (!REPEATS.includes(repeat)) return { error: '되풀이를 다시 골라 주세요' };
     p.repeat = repeat;

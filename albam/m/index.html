@@ -79,6 +79,18 @@
 
 <!-- 할 일·일정 쪽(m/plan.js): 할 일(한 번짜리 + 되풀이)과 가족 일정. 바꾼 것은 다른 폰에도 같이 보인다 -->
 <main id="viewPlan" hidden>
+  <!-- 오늘 한눈에(m/glance.js): 오늘 한 일을 분류별 줄에 막대로. 세훈이 기록은 육아 줄 -->
+  <section>
+    <div class="secHead"><h2>오늘 한눈에</h2></div>
+    <div class="glanceTiles">
+      <div class="glanceTile"><b id="glanceCount">–</b><span>한 일</span></div>
+      <div class="glanceTile"><b id="glanceFirst">–</b><span>첫 기록</span></div>
+      <div class="glanceTile"><b id="glanceLast">–</b><span>마지막</span></div>
+    </div>
+    <div class="hint" id="glanceLegend"></div>
+    <div id="glanceRows"></div>
+    <div class="hint" id="glanceEmpty">오늘 기록을 받는 중이에요</div>
+  </section>
   <!-- 재고(m/stock.js): 기저귀(단계별)·분유. 기록한 만큼 줄어들고, 며칠분인지·언제까지 주문할지 -->
   <section>
     <div class="secHead"><h2>재고</h2><span class="row"><button class="btn small" id="stockAdd">+ 기저귀</button><button class="btn small" id="stockAddFormula">+ 분유</button></span></div>
@@ -289,6 +301,15 @@
       <button type="button" data-day="5" aria-label="금요일">금</button>
       <button type="button" data-day="6" aria-label="토요일">토</button>
       <button type="button" data-day="0" aria-label="일요일">일</button>
+    </div>
+    <div class="field"><span>분류(없어도 됨, 다시 누르면 빠짐)</span>
+      <div class="seg five" id="todoCategory">
+        <button type="button" data-category="baby">육아</button>
+        <button type="button" data-category="house">집안일</button>
+        <button type="button" data-category="work">업무</button>
+        <button type="button" data-category="me">개인</button>
+        <button type="button" data-category="meal">식사</button>
+      </div>
     </div>
     <label class="field" id="todoEveryField" hidden><span>며칠마다(끝낸 날부터 센다)</span><input type="number" id="todoEvery" inputmode="numeric" min="2" max="365" step="1"></label>
     <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>

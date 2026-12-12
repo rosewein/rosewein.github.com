@@ -2,7 +2,7 @@
 // (같은 사례가 tests/sql/schema_test.sql 에 있다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
 
 test('날짜 더하기·빼기', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -75,10 +75,10 @@ test('묶기: 오늘·밀린 것 / 언제든 / 앞으로 / 끝낸 것', () => {
 test('할 일 칸 → 저장 내용', () => {
   assert.equal(buildTodo({ title: '  ' }).error, '무슨 일인지 써 주세요');
   assert.equal(buildTodo({ title: 'x'.repeat(61) }).error, '60자까지 쓸 수 있어요');
-  assert.deepEqual(buildTodo({ title: ' 분유 주문 ', note: ' 압타밀 ', due_date: '' }).p, { title: '분유 주문', note: '압타밀', due_date: '' });
+  assert.deepEqual(buildTodo({ title: ' 분유 주문 ', note: ' 압타밀 ', due_date: '' }).p, { title: '분유 주문', note: '압타밀', due_date: '', category: '' });
   assert.equal(buildTodo({ title: '분리수거', repeat: 'weekly', repeat_days: [] }).error, '요일을 골라 주세요');
   assert.deepEqual(buildTodo({ id: 'x', title: '분리수거', repeat: 'weekly', repeat_days: [5, 2], repeat_every: 3 }).p,
-    { id: 'x', title: '분리수거', note: '', due_date: '', repeat: 'weekly', repeat_days: [2, 5] });
+    { id: 'x', title: '분리수거', note: '', due_date: '', category: '', repeat: 'weekly', repeat_days: [2, 5] });
   assert.match(buildTodo({ title: '청소', repeat: 'every', repeat_every: '1' }).error, /2~365/);
   assert.match(buildTodo({ title: '청소', repeat: 'every', repeat_every: '2.5' }).error, /2~365/);
   assert.equal(buildTodo({ title: '청소', repeat: 'every', repeat_every: '3' }).p.repeat_every, 3);
@@ -97,4 +97,19 @@ test('끝낸 때 글(한국 시간)', () => {
   assert.equal(doneText('2026-12-09T23:10:00Z', '2026-12-12'), '12/10 오전 8:10 완료');
   assert.equal(doneText(null, '2026-12-12'), '');
   assert.equal(doneText('nope', '2026-12-12'), '');
+});
+
+test('되풀이 할 일의 오늘 횟수·지난 시간', () => {
+  const now = new Date('2026-12-12T11:00:00Z');
+  assert.equal(todayCountText({ repeat: 'daily', today_count: 2, done_at: '2026-12-12T08:18:00Z' }, now), '오늘 2회 · 2시간 42분 전');
+  assert.equal(todayCountText({ repeat: 'daily', today_count: 1, done_at: '2026-12-12T09:00:00Z' }, now), '오늘 1회 · 2시간 전');
+  assert.equal(todayCountText({ repeat: 'daily', today_count: 1, done_at: '2026-12-12T10:59:40Z' }, now), '오늘 1회 · 방금');
+  assert.equal(todayCountText({ repeat: 'daily', today_count: 0, done_at: '2026-12-11T09:00:00Z' }, now), '');
+  assert.equal(todayCountText({ repeat: null, today_count: 1, done_at: '2026-12-12T09:00:00Z' }, now), '');
+});
+
+test('할 일 칸 → 분류', () => {
+  assert.equal(buildTodo({ title: '젖병 세척', category: 'baby' }).p.category, 'baby');
+  assert.equal(buildTodo({ title: '젖병 세척' }).p.category, '');
+  assert.ok(buildTodo({ title: '젖병 세척', category: 'zzz' }).error);
 });

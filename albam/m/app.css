@@ -210,7 +210,7 @@ body.light { --corrected: #3f5fae; }
 .todo.done .name { color: var(--dim); text-decoration: line-through; }
 .seg.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .seg.seven button { padding: 0; }
-.seg.seven button.on, #todoRepeat button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.seg.seven button.on, #todoRepeat button.on, #todoCategory button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 .rec.cal .body .hint, #calList .body .hint { display: block; }
 #calSync { align-self: flex-start; margin-top: 8px; }
@@ -302,3 +302,22 @@ dialog p { margin: 12px 0; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 #entryNumber { display: flex; flex-direction: column; gap: 6px; }
+
+/* 오늘 한눈에(m/glance.js) */
+.glanceTiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.glanceTile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.glanceTile b { font-size: 20px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.glanceTile span { font-size: 12px; color: var(--dim); }
+#glanceLegend { margin-bottom: 6px; }
+.glanceRow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.glanceLabel { flex: none; width: 3.2em; font-size: 12px; color: var(--dim); text-align: right; }
+.glanceTrack { position: relative; flex: 1; height: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; --c: var(--accent); }
+.glanceTrack.c-baby { --c: #5b9be6; } .glanceTrack.c-house { --c: #3fae86; } .glanceTrack.c-work { --c: #e0683a; }
+.glanceTrack.c-me { --c: #d4a017; } .glanceTrack.c-meal { --c: #6aa84f; } .glanceTrack.c-etc { --c: var(--dim); }
+.glanceBar { position: absolute; top: 3px; bottom: 3px; width: 3px; min-width: 3px; margin-left: -1px; padding: 0; border: 0; border-radius: 2px; background: var(--c); }
+.glanceBar.range { margin-left: 0; border-radius: 4px; }
+.glanceNow { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text); opacity: .6; pointer-events: none; }
+.glanceAxis { margin-top: 0; }
+.glanceTicks { position: relative; flex: 1; height: 16px; font-size: 11px; color: var(--dim); }
+.glanceTicks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.glanceTicks span:first-child { transform: none; } .glanceTicks span:last-child { transform: translateX(-100%); }

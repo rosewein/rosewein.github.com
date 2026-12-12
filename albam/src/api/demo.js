@@ -162,6 +162,7 @@ class DemoServer {
         this.calendars = this.calendars.filter((c) => c.id !== args.p_id);
         return { status: 'removed', id: args.p_id };
       case 'care_todos': return this.todoList();
+      case 'care_todo_day': return this.todoDay();
       case 'care_set_todo': return this.setTodo(args.p);
       case 'care_done_todo': return this.doneTodo(args.p_id, args.p_done ?? true);
       case 'care_cancel_todo':
@@ -304,14 +305,27 @@ class DemoServer {
       { id: 'demo-todo-4', title: '카시트 알아보기', note: null, due_date: null, repeat: null, repeat_days: [], repeat_every: null, done_at: null },
     ];
     const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    return { today, todos: this.todos.map((t) => ({ ...t, done_today: !!t.done_at && dayOf(t.done_at) === today })) };
+    const count = (id) => (this.todoLog || []).filter((l) => l.id === id && dayOf(l.at) === today).length;
+    return { today, todos: this.todos.map((t) => ({ ...t, done_today: !!t.done_at && dayOf(t.done_at) === today, today_count: count(t.id) })) };
+  }
+
+  todoDay() {
+    const today = this.todayKey();
+    const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const list = this.todoList().todos;
+    const done = (this.todoLog || []).filter((l) => dayOf(l.at) === today).map((l) => {
+      const t = list.find((x) => x.id === l.id);
+      return t && { at: l.at, todo_id: t.id, title: t.title, category: t.category ?? null, repeat: t.repeat, note: null };
+    }).filter(Boolean);
+    return { day: today, done };
   }
 
   setTodo(p) {
     const today = this.todayKey();
     const old = this.todoList().todos.find((t) => t.id === p.id);
     const t = { id: p.id || crypto.randomUUID(), title: String(p.title || '').trim(), note: p.note || null, repeat: p.repeat || null,
-      repeat_days: p.repeat_days || [], repeat_every: p.repeat_every ?? null, due_date: p.due_date || null, done_at: old?.done_at ?? null };
+      repeat_days: p.repeat_days || [], repeat_every: p.repeat_every ?? null, due_date: p.due_date || null, done_at: old?.done_at ?? null,
+      category: 'category' in p ? p.category || null : old?.category ?? null };
     if (!t.title) throw new Error('bad_todo');
     if (t.repeat === 'monthly' && !t.repeat_days.length) t.repeat_days = [Number((t.due_date || today).slice(8, 10))];
     if (t.repeat && !t.due_date) t.due_date = firstDue(t, today);
@@ -332,8 +346,9 @@ class DemoServer {
       return { status: 'undone', id, due_date: log.prev_due };
     }
     if (t.repeat ? t.done_today && t.due_date > today : t.done_at) return { status: 'already', id };
-    this.todoLog.push({ id, prev_due: t.due_date, prev_done_at: t.done_at });
-    real.done_at = new Date().toISOString();
+    const at = new Date().toISOString();
+    this.todoLog.push({ id, at, prev_due: t.due_date, prev_done_at: t.done_at });
+    real.done_at = at;
     if (t.repeat) real.due_date = dueAfterDone(t, today);
     return { status: 'done', id, due_date: real.due_date };
   }
