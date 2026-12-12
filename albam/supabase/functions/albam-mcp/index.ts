@@ -77,18 +77,24 @@ type AddArgs = {
   title: string; due_date?: string; note?: string; repeat?: 'daily' | 'weekly' | 'every' | 'monthly';
   repeat_days?: number[]; repeat_every?: number; force?: boolean;
 };
+type UpdateArgs = {
+  id: string; title?: string; due_date?: string | null; note?: string | null;
+  repeat?: 'daily' | 'weekly' | 'every' | 'monthly' | null;
+  repeat_days?: number[]; repeat_every?: number; force?: boolean;
+};
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 
 function buildServer(db: SupabaseClient) {
   const server = new McpServer(
-    { name: 'albam-board', version: '0.1.0' },
+    { name: 'albam-board', version: '0.2.0' },
     {
       instructions:
         '알밤보드는 이지·준희 가족의 할 일 보드다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
         '할 일을 넣기 전에 사용자가 말한 그대로의 짧은 제목을 쓴다(예: "분유 사기"). ' +
-        '완료·취소는 먼저 albam_find_todos 로 id 를 찾고, 후보가 둘 이상이면 사용자에게 어느 것인지 묻는다. ' +
-        '"이미 샀다"처럼 끝난 일을 말하면, 같은 할 일이 있으면 완료 처리하고 메모에 수량 등을 적는다.',
+        '완료·취소·고치기는 먼저 albam_find_todos 로 id 를 찾고, 후보가 둘 이상이면 사용자에게 어느 것인지 묻는다. ' +
+        '"이미 샀다"처럼 끝난 일을 말하면, 같은 할 일이 있으면 완료 처리하고 메모에 수량 등을 적는다. ' +
+        '이름·날짜·메모·반복을 바꿔 달라고 하면 지우고 새로 넣지 말고 albam_update_todo 로 고친다.',
     },
   );
 
@@ -108,7 +114,7 @@ function buildServer(db: SupabaseClient) {
 
   server.registerTool('albam_find_todos', {
     title: '할 일 찾기',
-    description: '제목 일부로 할 일을 찾는다(띄어쓰기·대소문자 무시, 최근 30일 안에 끝낸 것까지, 10개까지). 완료·취소 전에 id 를 고를 때 쓴다.',
+    description: '제목 일부로 할 일을 찾는다(띄어쓰기·대소문자 무시, 최근 30일 안에 끝낸 것까지, 10개까지). 완료·취소·고치기 전에 id 를 고를 때 쓴다.',
     inputSchema: { query: z.string().min(1).max(60).describe('찾을 말. 예: 분유') },
     annotations: { readOnlyHint: true },
   }, async ({ query }: { query: string }) => call(db, 'care_agent_find_todos', { p_query: query }));
@@ -133,6 +139,32 @@ function buildServer(db: SupabaseClient) {
       if (args[k] !== undefined) p[k] = args[k];
     }
     return call(db, 'care_agent_add_todo', { p });
+  });
+
+  server.registerTool('albam_update_todo', {
+    title: '할 일 고치기',
+    description:
+      'id 로 할 일의 제목·메모·날짜·반복을 고친다. 보낸 칸만 바뀌고 나머지는 그대로다. note·due_date·repeat 에 null 을 보내면 그 칸을 비운다. ' +
+      '먼저 albam_find_todos 로 id 를 찾는다. 결과 status: updated(고침), not_found(그 id 의 할 일이 없음), ' +
+      'duplicate(다른 열린 할 일과 제목이 같음 — 사용자에게 확인한 뒤에만 force:true 로 다시 부른다), past_date(지난 날짜라 고치지 않음).',
+    inputSchema: {
+      id: z.string().uuid(),
+      title: z.string().min(1).max(60).optional().describe('새 제목. 예: 앱솔루트 명작 2단계 구입'),
+      due_date: dateStr.nullable().optional().describe('새 날짜(YYYY-MM-DD). null 이면 날짜를 뺀다'),
+      note: z.string().max(200).nullable().optional().describe('새 메모. null 이면 메모를 지운다'),
+      repeat: z.enum(['daily', 'weekly', 'every', 'monthly']).nullable().optional().describe('새 반복. null 이면 반복을 끈다'),
+      repeat_days: z.array(z.number().int().min(0).max(31)).optional().describe('weekly 면 요일(0=일~6=토), monthly 면 날짜 하나'),
+      repeat_every: z.number().int().min(2).max(365).optional().describe('every 일 때 며칠마다'),
+      force: z.boolean().optional().describe('duplicate 가 나온 뒤 사용자가 그래도 고치라고 했을 때만 true'),
+    },
+    annotations: { idempotentHint: true },
+  }, async (args: UpdateArgs) => {
+    const p: Record<string, unknown> = {};
+    for (const k of ['title', 'due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force'] as const) {
+      if (args[k] !== undefined) p[k] = args[k];
+    }
+    if (Object.keys(p).filter((k) => k !== 'force').length === 0) return text('고칠 칸(제목·날짜·메모·반복)을 하나 이상 주세요.', true);
+    return call(db, 'care_agent_update_todo', { p_id: args.id, p });
   });
 
   server.registerTool('albam_complete_todo', {
