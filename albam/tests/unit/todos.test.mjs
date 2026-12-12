@@ -2,7 +2,7 @@
 // (같은 사례가 tests/sql/schema_test.sql 에 있다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
 
 test('날짜 더하기·빼기', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -87,4 +87,14 @@ test('할 일 칸 → 저장 내용', () => {
   assert.equal('repeat_days' in buildTodo({ title: '관리비', repeat: 'monthly' }).p, false);
   // 한 번짜리로 바꾸면 되풀이 값은 보내지 않는다
   assert.equal('repeat' in buildTodo({ title: '청소', repeat: '', repeat_days: [1], repeat_every: 3 }).p, false);
+});
+
+test('끝낸 때 글(한국 시간)', () => {
+  assert.equal(doneText('2026-12-12T10:02:00Z', '2026-12-12'), '오후 7:02 완료');
+  assert.equal(doneText('2026-12-12T15:05:00Z', '2026-12-13'), '오전 12:05 완료');
+  assert.equal(doneText('2026-12-12T03:30:00+09:00', '2026-12-12'), '오전 3:30 완료');
+  assert.equal(doneText('2026-12-11T03:00:00Z', '2026-12-12'), '어제 오후 12:00 완료');
+  assert.equal(doneText('2026-12-09T23:10:00Z', '2026-12-12'), '12/10 오전 8:10 완료');
+  assert.equal(doneText(null, '2026-12-12'), '');
+  assert.equal(doneText('nope', '2026-12-12'), '');
 });

@@ -90,6 +90,22 @@ export function dateText(key) {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WEEKDAYS[d.getUTCDay()]}`;
 }
 
+/**
+ * 끝낸 때 글(한국 시간): 오늘 "오후 7:02 완료", 어제 "어제 오후 7:02 완료", 그 전 "12/10 오후 7:02 완료". 없으면 ''
+ * 보드는 한국에서 쓰니 기기 시간대와 상관없이 +09:00 으로 읽는다(순수 함수)
+ */
+export function doneText(doneAt, today) {
+  if (!doneAt) return '';
+  const t = new Date(doneAt);
+  if (Number.isNaN(t.getTime())) return '';
+  const k = new Date(t.getTime() + 9 * 3600000);
+  const h = k.getUTCHours();
+  const clock = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
+  const ago = daysBetween(toKey(k), today);
+  const day = ago <= 0 ? '' : ago === 1 ? '어제 ' : `${k.getUTCMonth() + 1}/${k.getUTCDate()} `;
+  return `${day}${clock} 완료`;
+}
+
 /** 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면 */
 export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
 

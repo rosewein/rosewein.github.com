@@ -5,7 +5,7 @@
 //                       ○ 젖병 소독 · 매일                  오늘
 //     언제든            ○ 카시트 알아보기
 //     앞으로            ○ 분리수거 · 매주 화·금             D-3
-//     끝낸 것           ✓ 젖병 소독 · 매일                  ← ✓ 를 누르면 되돌린다
+//     끝낸 것           ✓ 젖병 소독 · 매일       오후 7:02 완료  ← 끝낸 때(한국 시간). ✓ 를 누르면 되돌린다
 //   일정                                             [+ 일정 넣기]
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
 //     지난 2주 안의 일정도 남아 있다("3일 지남"): 접종한 날 [맞았어요]를 잊어도 나중에 옮길 수 있게
@@ -20,7 +20,7 @@
 
 import { SOURCE } from '../src/domain.js';
 import { describeAppointment } from '../src/ui/upcoming.js';
-import { buildTodo, repeatText, dueText, dateText, isDone } from '../src/todos.js';
+import { buildTodo, repeatText, dueText, dateText, doneText, isDone } from '../src/todos.js';
 import { dayKey } from './records.js';
 
 const $ = (s) => document.querySelector(s);
@@ -113,7 +113,7 @@ export const todoSub = (t) => [repeatText(t), t.note].filter(Boolean).join(' · 
  */
 export function todoRow(t, today, { onCheck, onOpen }) {
   const done = isDone(t, today);
-  const left = done ? '' : dueText(t, today);
+  const left = done ? doneText(t.done_at, today) : dueText(t, today);
   const row = el('div', `todo${done ? ' done' : ''}${!done && t.due_date && t.due_date < today ? ' over' : ''}`);
   const check = el('button', 'check', done ? '✓' : '');
   check.setAttribute('aria-label', `${t.title} ${done ? '되돌리기' : '끝냄'}`);
