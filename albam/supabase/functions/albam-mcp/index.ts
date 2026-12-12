@@ -2,10 +2,11 @@
 //
 // Claude 가 이지·준희의 알밤보드 로그인(OAuth)으로 받은 토큰을 들고 부른다.
 //   1. 토큰이 없으면 401 + 'resource_metadata' 주소를 돌려준다. Claude 는 그 주소에서 로그인 서버(Supabase Auth)를 찾는다.
-//   2. 토큰은 Supabase Auth 로 확인하고, 허용한 클라이언트(ALBAM_CLIENT_ID)가 받은 토큰인지 본다.
+//   2. 토큰은 Supabase Auth 로 확인하고, 허용한 앱(디비 care_agent_config 의 client_id 줄들: Claude, Meta …)이 받은 토큰인지
+//      디비의 care_agent_whoami() 로 본다. 앱을 더하거나 끊을 때는 그 표만 고치면 되고 이 서버는 다시 올리지 않아도 된다.
 //   3. 동작은 디비의 care_agent_* 함수만 부른다. 그 함수가 사람별 단계(읽기/쓰기/지우기)를 다시 확인한다.
 // 올릴 때 verify_jwt 는 끈다(토큰 없는 첫 요청에 우리가 직접 401 을 돌려줘야 해서). 토큰 확인은 아래 verify() 가 한다.
-// 비밀값: ALBAM_CLIENT_ID (Supabase 에 Claude 를 OAuth 클라이언트로 등록하고 받은 client_id)
+// (예전 비밀값 ALBAM_CLIENT_ID 는 더 쓰지 않는다)
 
 import { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js';
@@ -14,7 +15,6 @@ import { z } from 'npm:zod@4';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const API_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-const CLIENT_ID = Deno.env.get('ALBAM_CLIENT_ID') ?? '';
 const FN = 'albam-mcp';
 const PUBLIC_BASE = (Deno.env.get('ALBAM_PUBLIC_URL') ?? SUPABASE_URL).replace(/\/$/, '');
 const MCP_URL = `${PUBLIC_BASE}/functions/v1/${FN}`;            // Claude 에 넣는 주소와 글자까지 같아야 한다
@@ -36,23 +36,27 @@ function unauthorized(error?: string) {
   });
 }
 
+function forbidden() {
+  return new Response(JSON.stringify({ error: 'wrong_client' }), { status: 403, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}
+
 async function verify(token: string): Promise<{ ok: true; db: SupabaseClient } | { ok: false; res: Response }> {
   const auth = createClient(SUPABASE_URL, API_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await auth.auth.getClaims(token);
   if (error || !data?.claims?.sub) return { ok: false, res: unauthorized('invalid_token') };
-  if (!CLIENT_ID || data.claims.client_id !== CLIENT_ID) {
-    return { ok: false, res: new Response(JSON.stringify({ error: 'wrong_client' }), { status: 403, headers: { ...CORS, 'Content-Type': 'application/json' } }) };
-  }
+  if (!data.claims.client_id) return { ok: false, res: forbidden() };   // 보드 평소 로그인 토큰은 받지 않는다
   // 이 사람 토큰으로 디비를 부른다: 디비 함수 안에서 auth.uid() 가 이지·준희가 되고 client_id 도 확인된다
   const db = createClient(SUPABASE_URL, API_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
+  const who = await db.rpc('care_agent_whoami');
+  if (who.error || !who.data) return { ok: false, res: forbidden() };   // 허용한 앱·사람이 아님
   return { ok: true, db };
 }
 
 const MESSAGES: Record<string, string> = {
-  not_agent: '이 계정은 알밤보드 Claude 연결이 허용되어 있지 않아요.',
+  not_agent: '이 계정이나 앱은 알밤보드 연결이 허용되어 있지 않아요.',
   need_write: '이 계정은 알밤보드를 읽기만 할 수 있어요. 할 일을 넣거나 완료하려면 쓰기 단계가 필요해요.',
   need_delete: '이 계정은 할 일을 지울 수 없어요.',
   bad_todo: '할 일 내용이 맞지 않아요. 제목은 1~60자이고, 반복 설정이 올바른지 확인해 주세요.',
@@ -84,16 +88,21 @@ type UpdateArgs = {
 };
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+// 끝낸 때: 시간대가 붙은 ISO 시각만 받는다(예: 2026-12-12T15:00:00+09:00)
+const doneAt = z.string().datetime({ offset: true }).describe('끝낸 때(ISO, 시간대 포함. 예: 2026-12-12T15:00:00+09:00). 미래나 30일보다 옛날은 안 됨. 비우면 지금');
+const DONE_STATUS = '결과 status: done(완료, 반복이면 due_date 가 다음 기한), already(이미 끝낸 기록이 있음), ' +
+  'future_time(미래 시각이라 남기지 않음 — 사용자에게 때를 다시 묻는다), too_old(30일보다 옛날이라 남기지 않음), not_found.';
 
 function buildServer(db: SupabaseClient) {
   const server = new McpServer(
-    { name: 'albam-board', version: '0.2.0' },
+    { name: 'albam-board', version: '0.4.0' },
     {
       instructions:
         '알밤보드는 이지·준희 가족의 할 일 보드다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
         '할 일을 넣기 전에 사용자가 말한 그대로의 짧은 제목을 쓴다(예: "분유 사기"). ' +
         '완료·취소·고치기는 먼저 albam_find_todos 로 id 를 찾고, 후보가 둘 이상이면 사용자에게 어느 것인지 묻는다. ' +
-        '"이미 샀다"처럼 끝난 일을 말하면, 같은 할 일이 있으면 완료 처리하고 메모에 수량 등을 적는다. ' +
+        '"이미 샀다", "젖병 설거지 완료"처럼 끝난 일을 말하면 albam_log_done 으로 남긴다(같은 이름의 열린 할 일이 있으면 그것을 완료하고, 없으면 끝낸 일로 새로 남긴다). 수량 등은 메모에 적는다. ' +
+        '"아까 3시에 했어"처럼 끝낸 때를 말하면 done_at 에 한국 시간(+09:00)으로 넣는다. 미래 시각은 넣지 않는다. 때를 말하지 않으면 비워 둔다(지금). ' +
         '이름·날짜·메모·반복을 바꿔 달라고 하면 지우고 새로 넣지 말고 albam_update_todo 로 고친다.',
     },
   );
@@ -169,13 +178,32 @@ function buildServer(db: SupabaseClient) {
 
   server.registerTool('albam_complete_todo', {
     title: '할 일 완료',
-    description: 'id 로 할 일을 완료 처리한다(반복 할 일은 다음 날짜로 넘어감). undo:true 면 마지막 완료를 되돌린다. 메모는 완료 기록에 남는다(예: "3통 삼").',
+    description: 'id 로 할 일을 완료 처리한다(반복 할 일은 다음 날짜로 넘어감). undo:true 면 마지막 완료를 되돌린다. 메모는 완료 기록에 남는다(예: "3통 삼"). ' +
+      'done_at 으로 끝낸 때를 지정할 수 있다(지난날이면 그날 몫으로 기록). ' + DONE_STATUS,
     inputSchema: {
       id: z.string().uuid(),
       note: z.string().max(200).optional(),
       undo: z.boolean().optional(),
+      done_at: doneAt.optional(),
     },
-  }, async ({ id, note, undo }: { id: string; note?: string; undo?: boolean }) => call(db, 'care_agent_done_todo', { p_id: id, p_note: note ?? null, p_undo: undo ?? false }));
+  }, async ({ id, note, undo, done_at }: { id: string; note?: string; undo?: boolean; done_at?: string }) =>
+    call(db, 'care_agent_done_todo', { p_id: id, p_note: note ?? null, p_undo: undo ?? false, p_done_at: done_at ?? null }));
+
+  server.registerTool('albam_log_done', {
+    title: '끝낸 일 남기기',
+    description: '"젖병 설거지 완료"처럼 끝낸 일을 이름으로 남긴다. 같은 이름(띄어쓰기 무시)의 열린 할 일이 있으면 그것을 완료하고(matched:true), ' +
+      '없으면 보드에 끝낸 일로 새로 남긴다(matched:false, 보드 끝냄 칸에 7일 보임). ' + DONE_STATUS,
+    inputSchema: {
+      title: z.string().min(1).max(60).describe('끝낸 일. 예: 젖병 설거지'),
+      note: z.string().max(200).optional().describe('메모. 예: 3통'),
+      done_at: doneAt.optional(),
+    },
+  }, async ({ title, note, done_at }: { title: string; note?: string; done_at?: string }) => {
+    const p: Record<string, unknown> = { title };
+    if (note !== undefined) p.note = note;
+    if (done_at !== undefined) p.done_at = done_at;
+    return call(db, 'care_agent_log_done', { p });
+  });
 
   server.registerTool('albam_cancel_todo', {
     title: '할 일 지우기',
