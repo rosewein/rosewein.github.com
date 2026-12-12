@@ -1,0 +1,90 @@
+// 할 일(src/todos.js): 다음 날짜, 글, 묶기, 칸 → 저장 내용. 다음 날짜 규칙은 supabase/028 의 care_todo_next 와 같아야 한다
+// (같은 사례가 tests/sql/schema_test.sql 에 있다).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
+
+test('날짜 더하기·빼기', () => {
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2027-03-01', -1), '2027-02-28');
+  assert.equal(daysBetween('2026-12-12', '2026-12-15'), 3);
+  assert.equal(dateText('2026-12-25'), '12월 25일 금');
+});
+
+test('되풀이: 다음에 돌아오는 날', () => {
+  assert.equal(nextDue({ repeat: 'daily' }, '2026-12-12'), '2026-12-13');
+  assert.equal(nextDue({ repeat: 'every', repeat_every: 3 }, '2026-12-12'), '2026-12-15');
+  // 2026-12-12 는 토요일
+  assert.equal(nextDue({ repeat: 'weekly', repeat_days: [2, 5] }, '2026-12-12'), '2026-12-15');
+  assert.equal(nextDue({ repeat: 'weekly', repeat_days: [2, 5] }, '2026-12-15'), '2026-12-18');
+  assert.equal(nextDue({ repeat: 'weekly', repeat_days: [6] }, '2026-12-12'), '2026-12-19');
+  assert.equal(nextDue({ repeat: 'monthly', repeat_days: [25] }, '2026-12-12'), '2026-12-25');
+  assert.equal(nextDue({ repeat: 'monthly', repeat_days: [25] }, '2026-12-25'), '2027-01-25');
+  assert.equal(nextDue({ repeat: 'monthly', repeat_days: [31] }, '2027-01-31'), '2027-02-28');
+  assert.equal(nextDue({ repeat: null }, '2026-12-12'), null);
+});
+
+test('되풀이: 처음 날짜와 끝낸 뒤 날짜', () => {
+  assert.equal(firstDue({ repeat: 'daily' }, '2026-12-12'), '2026-12-12');
+  assert.equal(firstDue({ repeat: 'weekly', repeat_days: [6] }, '2026-12-12'), '2026-12-12');   // 오늘이 그 요일이면 오늘
+  assert.equal(firstDue({ repeat: 'weekly', repeat_days: [1] }, '2026-12-12'), '2026-12-14');
+  assert.equal(firstDue({ repeat: 'monthly', repeat_days: [12] }, '2026-12-12'), '2026-12-12');
+  // 밀린 매일은 밀린 만큼이 아니라 내일로, 며칠마다는 끝낸 날부터
+  assert.equal(dueAfterDone({ repeat: 'daily', due_date: '2026-12-09' }, '2026-12-12'), '2026-12-13');
+  assert.equal(dueAfterDone({ repeat: 'every', repeat_every: 3, due_date: '2026-12-07' }, '2026-12-12'), '2026-12-15');
+  // 미리 끝낸 요일 일은 그 차례를 끝낸 것: 다음 차례로
+  assert.equal(dueAfterDone({ repeat: 'weekly', repeat_days: [2, 5], due_date: '2026-12-15' }, '2026-12-12'), '2026-12-18');
+});
+
+test('글: 되풀이와 남은 날', () => {
+  assert.equal(repeatText({ repeat: 'daily' }), '매일');
+  assert.equal(repeatText({ repeat: 'weekly', repeat_days: [0, 5, 2] }), '매주 화·금·일');
+  assert.equal(repeatText({ repeat: 'weekly', repeat_days: [0, 1, 2, 3, 4, 5, 6] }), '매일');
+  assert.equal(repeatText({ repeat: 'every', repeat_every: 3 }), '3일마다');
+  assert.equal(repeatText({ repeat: 'monthly', repeat_days: [25] }), '매달 25일');
+  assert.equal(repeatText({ repeat: null }), '');
+  assert.equal(dueText({ due_date: '2026-12-09' }, '2026-12-12'), '3일 지남');
+  assert.equal(dueText({ due_date: '2026-12-12' }, '2026-12-12'), '오늘');
+  assert.equal(dueText({ due_date: '2026-12-13' }, '2026-12-12'), '내일');
+  assert.equal(dueText({ due_date: '2026-12-17' }, '2026-12-12'), 'D-5');
+  assert.equal(dueText({ due_date: null }, '2026-12-12'), '');
+});
+
+test('묶기: 오늘·밀린 것 / 언제든 / 앞으로 / 끝낸 것', () => {
+  const today = '2026-12-12';
+  const list = [
+    { id: 'a', title: '젖병 소독', repeat: 'daily', due_date: today },
+    { id: 'b', title: '분유 주문', repeat: null, due_date: '2026-12-11' },
+    { id: 'c', title: '카시트 알아보기', repeat: null, due_date: null },
+    { id: 'd', title: '분리수거', repeat: 'weekly', repeat_days: [2, 5], due_date: '2026-12-15' },
+    { id: 'e', title: '기저귀 사기', repeat: null, due_date: null, done_at: '2026-12-10T03:00:00Z' },
+    { id: 'f', title: '가습기 청소', repeat: 'every', repeat_every: 3, due_date: '2026-12-15', done_at: '2026-12-12T01:00:00Z', done_today: true },
+    { id: 'g', title: '관리비', repeat: 'monthly', repeat_days: [25], due_date: '2026-12-25', done_at: '2026-11-25T01:00:00Z', done_today: false },
+  ];
+  const g = groupTodos(list, today);
+  assert.deepEqual(g.now.map((t) => t.id), ['b', 'a']);       // 많이 밀린 것이 위
+  assert.deepEqual(g.anytime.map((t) => t.id), ['c']);
+  assert.deepEqual(g.later.map((t) => t.id), ['d', 'g']);     // 지난달에 끝낸 되풀이는 끝낸 것이 아니라 앞으로
+  assert.deepEqual(g.done.map((t) => t.id), ['f', 'e']);      // 방금 끝낸 것이 위
+  assert.equal(isDone(list[5], today), true);
+  // 오늘 끝냈다가 날짜를 오늘로 당겨 놓으면 다시 할 일
+  assert.equal(isDone({ ...list[5], due_date: today }, today), false);
+  assert.deepEqual(groupTodos(null, today), { now: [], anytime: [], later: [], done: [] });
+});
+
+test('할 일 칸 → 저장 내용', () => {
+  assert.equal(buildTodo({ title: '  ' }).error, '무슨 일인지 써 주세요');
+  assert.equal(buildTodo({ title: 'x'.repeat(61) }).error, '60자까지 쓸 수 있어요');
+  assert.deepEqual(buildTodo({ title: ' 분유 주문 ', note: ' 압타밀 ', due_date: '' }).p, { title: '분유 주문', note: '압타밀', due_date: '' });
+  assert.equal(buildTodo({ title: '분리수거', repeat: 'weekly', repeat_days: [] }).error, '요일을 골라 주세요');
+  assert.deepEqual(buildTodo({ id: 'x', title: '분리수거', repeat: 'weekly', repeat_days: [5, 2], repeat_every: 3 }).p,
+    { id: 'x', title: '분리수거', note: '', due_date: '', repeat: 'weekly', repeat_days: [2, 5] });
+  assert.match(buildTodo({ title: '청소', repeat: 'every', repeat_every: '1' }).error, /2~365/);
+  assert.match(buildTodo({ title: '청소', repeat: 'every', repeat_every: '2.5' }).error, /2~365/);
+  assert.equal(buildTodo({ title: '청소', repeat: 'every', repeat_every: '3' }).p.repeat_every, 3);
+  // 매달은 넣은 날짜의 일을 따른다. 날짜를 비우면 서버가 오늘의 일로
+  assert.deepEqual(buildTodo({ title: '관리비', repeat: 'monthly', due_date: '2026-12-25' }).p.repeat_days, [25]);
+  assert.equal('repeat_days' in buildTodo({ title: '관리비', repeat: 'monthly' }).p, false);
+  // 한 번짜리로 바꾸면 되풀이 값은 보내지 않는다
+  assert.equal('repeat' in buildTodo({ title: '청소', repeat: '', repeat_days: [1], repeat_every: 3 }).p, false);
+});

@@ -82,6 +82,14 @@ export async function createFakeSupabase(context) {
         return reply(200, { baby: { birth_date: '2026-06-18', sex: null }, records: [], checkups: [] });
       case '/rest/v1/rpc/care_appointments':
         return reply(200, []);
+      case '/rest/v1/rpc/care_calendars':
+        return reply(200, []);
+      case '/rest/v1/rpc/care_todos':
+        return reply(200, { today: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), todos: [] });
+      case '/rest/v1/rpc/care_set_todo':
+      case '/rest/v1/rpc/care_done_todo':
+      case '/rest/v1/rpc/care_cancel_todo':
+        return reply(200, { status: 'saved' });
       case '/rest/v1/rpc/care_set_appointment':
       case '/rest/v1/rpc/care_cancel_appointment':
       case '/rest/v1/rpc/care_show_record_type':

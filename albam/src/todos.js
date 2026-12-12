@@ -1,0 +1,181 @@
+// 할 일(한 번짜리 + 되풀이, supabase/028): 글·묶기·다음 날짜를 맡는 순수 함수와, 받은 목록을 들고 있는 곳.
+// DOM 을 모른다. 폰 화면(m/plan.js, m/home.js)이 쓰고, 거실 화면·보드로 넓힐 때도 그대로 쓴다.
+//
+//   한 번짜리   기한은 있어도 되고 없어도 된다. 끝내면 '끝낸 것'으로
+//   되풀이      매일 / 요일(화·금) / 며칠마다(끝낸 날부터) / 매달 25일. 끝내면 다음 날짜로 넘어간다
+//
+// 날짜는 모두 'YYYY-MM-DD' 글자다(서울). 오늘은 서버가 준 today 를 쓴다.
+
+const DAY_MS = 86400000;
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+export const REPEATS = ['daily', 'weekly', 'every', 'monthly'];
+export const TITLE_MAX = 60;
+const EVERY_MIN = 2;
+const EVERY_MAX = 365;
+
+const toDate = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const toKey = (date) => date.toISOString().slice(0, 10);
+/** 날짜에 며칠 더하기 */
+export const addDays = (key, n) => toKey(new Date(toDate(key).getTime() + n * DAY_MS));
+/** b - a (날 수) */
+export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / DAY_MS);
+
+/**
+ * @typedef {Object} Todo
+ * @property {string} id
+ * @property {string} title
+ * @property {string|null} [note]
+ * @property {string|null} due_date      한 번짜리: 기한 / 되풀이: 다음에 할 날
+ * @property {'daily'|'weekly'|'every'|'monthly'|null} repeat
+ * @property {number[]} [repeat_days]    weekly: 0=일 … 6=토 / monthly: [날짜]
+ * @property {number|null} [repeat_every]
+ * @property {string|null} [done_at]     한 번짜리: 끝낸 때 / 되풀이: 마지막으로 끝낸 때
+ * @property {boolean} [done_today]
+ */
+
+/**
+ * 되풀이 할 일이 after 다음에 처음 돌아오는 날(after 는 넣지 않음). supabase/028 의 care_todo_next 와 같은 규칙
+ * @param {{repeat: string|null, repeat_days?: number[], repeat_every?: number|null}} t
+ * @param {string} after
+ * @returns {string|null}
+ */
+export function nextDue(t, after) {
+  if (t.repeat === 'daily') return addDays(after, 1);
+  if (t.repeat === 'every') return addDays(after, t.repeat_every);
+  if (t.repeat === 'weekly') {
+    for (let i = 1; i <= 7; i += 1) {
+      const day = addDays(after, i);
+      if ((t.repeat_days || []).includes(toDate(day).getUTCDay())) return day;
+    }
+  }
+  if (t.repeat === 'monthly') {
+    const from = toDate(after);
+    for (let i = 0; i <= 1; i += 1) {
+      const last = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i + 1, 0)).getUTCDate();
+      const day = toKey(new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, Math.min(t.repeat_days?.[0] ?? 1, last))));
+      if (day > after) return day;
+    }
+  }
+  return null;
+}
+
+/** 되풀이를 처음 넣을 때의 날짜: 오늘부터 처음 돌아오는 날(매일·며칠마다는 오늘) */
+export const firstDue = (t, today) => (t.repeat === 'daily' || t.repeat === 'every' ? today : nextDue(t, addDays(today, -1)));
+
+/** 끝냈을 때 넘어갈 날짜: 며칠마다는 끝낸 날부터, 나머지는 이번 차례(밀렸으면 오늘) 다음 */
+export const dueAfterDone = (t, today) => nextDue(t, t.repeat === 'every' || !t.due_date || t.due_date < today ? today : t.due_date);
+
+/** "매일" / "매주 화·금" / "3일마다" / "매달 25일". 한 번짜리는 '' */
+export function repeatText(t) {
+  if (t.repeat === 'daily') return '매일';
+  if (t.repeat === 'weekly') {
+    const days = [...(t.repeat_days || [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));   // 월요일부터
+    return days.length === 7 ? '매일' : `매주 ${days.map((d) => WEEKDAYS[d]).join('·')}`;
+  }
+  if (t.repeat === 'every') return `${t.repeat_every}일마다`;
+  if (t.repeat === 'monthly') return `매달 ${t.repeat_days?.[0] ?? ''}일`;
+  return '';
+}
+
+/** 남은 날 글: "3일 지남" / "오늘" / "내일" / "D-5". 기한이 없으면 '' */
+export function dueText(t, today) {
+  if (!t.due_date) return '';
+  const left = daysBetween(today, t.due_date);
+  return left < 0 ? `${-left}일 지남` : left === 0 ? '오늘' : left === 1 ? '내일' : `D-${left}`;
+}
+
+/** "12월 25일 금" */
+export function dateText(key) {
+  const d = toDate(key);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WEEKDAYS[d.getUTCDay()]}`;
+}
+
+/** 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면 */
+export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
+
+/**
+ * 목록을 네 묶음으로(순수 함수).
+ *   now      오늘 할 것과 밀린 것(기한이 오늘이거나 지남). 많이 밀린 것이 위
+ *   anytime  기한 없는 한 번짜리
+ *   later    앞으로 올 것, 가까운 순
+ *   done     끝낸 것(되풀이는 오늘 끝낸 것만), 방금 끝낸 것이 위
+ * @param {Todo[]} list
+ * @param {string} today
+ */
+export function groupTodos(list, today) {
+  const out = { now: [], anytime: [], later: [], done: [] };
+  for (const t of list || []) {
+    if (isDone(t, today)) out.done.push(t);
+    else if (!t.due_date) out.anytime.push(t);
+    else if (t.due_date <= today) out.now.push(t);
+    else out.later.push(t);
+  }
+  const byDue = (a, b) => a.due_date.localeCompare(b.due_date) || a.title.localeCompare(b.title, 'ko');
+  out.now.sort(byDue);
+  out.later.sort(byDue);
+  out.done.sort((a, b) => String(b.done_at || '').localeCompare(String(a.done_at || '')));
+  return out;
+}
+
+/**
+ * 할 일 칸 → care_set_todo 입력, 또는 못 넣는 이유(순수 함수)
+ * @param {{id?: string|null, title: string, note?: string, repeat?: string, due_date?: string, repeat_days?: number[], repeat_every?: number|string}} f
+ * @returns {{p?: object, error?: string}}
+ */
+export function buildTodo({ id = null, title, note = '', repeat = '', due_date = '', repeat_days = [], repeat_every = '' }) {
+  const name = String(title || '').trim();
+  if (!name) return { error: '무슨 일인지 써 주세요' };
+  if (name.length > TITLE_MAX) return { error: `${TITLE_MAX}자까지 쓸 수 있어요` };
+  const p = { title: name, note: String(note || '').trim(), due_date: due_date || '' };
+  if (repeat) {
+    if (!REPEATS.includes(repeat)) return { error: '되풀이를 다시 골라 주세요' };
+    p.repeat = repeat;
+    if (repeat === 'weekly') {
+      if (!repeat_days.length) return { error: '요일을 골라 주세요' };
+      p.repeat_days = [...repeat_days].sort((a, b) => a - b);
+    }
+    if (repeat === 'every') {
+      const n = Number(repeat_every);
+      if (!Number.isInteger(n) || n < EVERY_MIN || n > EVERY_MAX) return { error: `며칠마다인지 ${EVERY_MIN}~${EVERY_MAX} 사이로 넣어 주세요` };
+      p.repeat_every = n;
+    }
+    // 매달은 넣은 날짜의 일을 따른다(날짜를 비우면 서버가 오늘의 일로)
+    if (repeat === 'monthly' && due_date) p.repeat_days = [Number(due_date.slice(8, 10))];
+  }
+  if (id) p.id = id;
+  return { p };
+}
+
+/**
+ * 받은 목록을 들고 있는 곳. 연결이 안 되면 마지막으로 받은 것을 쓴다(오늘은 기기 날짜로 다시 잡는다).
+ * @param {{getTodos: () => Promise<{today: string, todos: Todo[]}>}} api
+ * @param {string} cacheKey
+ * @param {() => Date} now
+ */
+export function createTodoStore(api, cacheKey, now) {
+  let data = { today: '', todos: [] };
+  let loaded = false;
+  try { data = JSON.parse(localStorage.getItem(cacheKey) || 'null') || data; } catch (e) { /* 없어도 됨 */ }
+  const deviceToday = () => { const d = now(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  /** @returns {Promise<boolean>} 서버에서 새로 받았는가 */
+  async function load() {
+    try {
+      const got = await api.getTodos();
+      if (got && Array.isArray(got.todos)) {
+        data = got;
+        loaded = true;
+        try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch (e) { /* 저장 못 해도 됨 */ }
+        return true;
+      }
+    } catch (e) { /* 연결 안 됨: 지난번 것 */ }
+    return false;
+  }
+
+  /** 오늘: 기기 날짜가 서버가 준 날짜를 지났으면 기기 날짜(자정을 넘긴 뒤 아직 못 받았을 때) */
+  const today = () => { const mine = deviceToday(); return data.today && data.today > mine ? data.today : mine; };
+  /** 자정을 넘기면 '오늘 끝냄' 표시는 지난 것이 된다 */
+  const list = () => (data.today && data.today < today() ? data.todos.map((t) => ({ ...t, done_today: false })) : data.todos);
+
+  return { load, today, list, groups: () => groupTodos(list(), today()), loaded: () => loaded };
+}

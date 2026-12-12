@@ -14,6 +14,7 @@ import { formatClock, formatDuration } from '../src/time.js';
 import { isDaylight } from '../src/sun.js';
 import { createMeasures } from '../src/ui/measures.js';
 import { createUpcoming } from '../src/ui/upcoming.js';
+import { createTodoStore } from '../src/todos.js';
 import { createNotice } from './notice.js';
 import { createPhrases } from './phrases.js';
 import { setupHome } from './home.js';
@@ -21,11 +22,13 @@ import { setupEntry } from './entry.js';
 import { setupRecords } from './records.js';
 import { setupStats } from './stats.js';
 import { setupSettings } from './settings.js';
+import { setupPlan } from './plan.js';
 import { setupPush } from './push.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const IGNORE_SKEW_MS = 5000;
 const TICK_MS = 15000;
+const TODO_POLL_MS = 120000;
 const $ = (s) => document.querySelector(s);
 
 function main() {
@@ -52,6 +55,9 @@ function main() {
     onChange: () => { render(); entry.refreshChips(); if (view === 'settings') settings.render(); },
     notify: (text, tone) => notice.show(text, tone),
   });
+  ctx.todos = createTodoStore(ctx.api, DEMO ? 'albam.demo.todos' : 'albam.todos', ctx.now);
+  ctx.toggleTodo = (t) => plan.toggleTodo(t);
+  ctx.openPlan = () => { showView('plan'); plan.show(); };
   const home = setupHome(ctx);
   const entry = setupEntry(ctx);
   const records = setupRecords(ctx);
@@ -59,7 +65,10 @@ function main() {
   const stats = setupStats(ctx);
   ctx.refresh = () => refresh();
   ctx.notify = (text, tone) => notice.show(text, tone);
+  ctx.notifyUndo = (text, revert) => notice.showUndo(text, revert, '');
+  ctx.onChange = () => render();
   ctx.push = setupPush(ctx);
+  const plan = setupPlan(ctx);
   const settings = setupSettings(ctx);
 
   // ── 쪽 바꾸기(아래 탭) ──
@@ -68,6 +77,7 @@ function main() {
     view = next;
     for (const t of document.querySelectorAll('#tabs [data-view]')) t.classList.toggle('on', t.dataset.view === view);
     $('#viewHome').hidden = view !== 'home';
+    $('#viewPlan').hidden = view !== 'plan';
     $('#viewRecords').hidden = view !== 'records';
     $('#viewStats').hidden = view !== 'stats';
     $('#viewSettings').hidden = view !== 'settings';
@@ -77,6 +87,7 @@ function main() {
   for (const b of document.querySelectorAll('#tabs [data-view]')) {
     b.addEventListener('click', () => {
       showView(b.dataset.view);
+      if (view === 'plan') plan.show();
       if (view === 'records') records.show();
       if (view === 'stats') stats.show();
       if (view === 'settings') settings.show();
@@ -224,19 +235,25 @@ function main() {
     if (!ctx.api.isLoggedIn()) showLogin();
   });
 
-  /** 로그인된 뒤: 요약, 측정 기록(지난번 값), 다가오는 일정 */
+  /** 로그인된 뒤: 요약, 측정 기록(지난번 값), 다가오는 일정, 할 일 */
   async function start() {
     await refresh();
     ctx.measures.load();
     ctx.phrases.load();
     ctx.upcoming.load().then(render);
+    plan.loadTodos();
+    plan.syncCalendars();
     ctx.push.sync();
   }
 
   // ── 주기 작업 ──
   setInterval(render, TICK_MS);
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, cfg.pollSeconds * 1000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  // 다른 폰에서 넣거나 끝낸 할 일: 화면으로 돌아올 때와 몇 분에 한 번 다시 받는다(창이 열려 있으면 건드리지 않는다)
+  // 아이폰 캘린더에 넣은 새 일정도 그때 가져오게 한다(서버가 15분에 한 번만 읽는다)
+  const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) { plan.loadTodos(); plan.syncCalendars(); } };
+  setInterval(reloadTodos, TODO_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); reloadTodos(); } });
   window.addEventListener('online', () => ctx.api.flush().then(refresh).catch(() => {}));
   window.addEventListener('offline', () => { state.stale = true; render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});

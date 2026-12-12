@@ -6,6 +6,7 @@
 import { createApi, STORAGE } from './index.js';
 import { DEFAULT_RECORD_TYPES } from '../domain.js';
 import { NetworkError } from './errors.js';
+import { addDays, firstDue, dueAfterDone } from '../todos.js';
 
 const EVENTS_KEY = 'albam.demo.events';
 const AMOUNTS_KEY = 'albam.demo.feedAmounts';
@@ -71,6 +72,12 @@ class DemoServer {
   /** 자주 쓰는 문구: 미리 보기라 새로 고치면 처음으로 */
   phrases = [{ id: 'p1', kind: 'feed', text: '유산균' }, { id: 'p2', kind: 'feed', text: '비타민D' }, { id: 'p3', kind: 'bath', text: '보습로션' }];
 
+  /** 할 일: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/028 을 흉내 낸다 */
+  todos = null;
+  todoLog = [];
+  /** 연결한 캘린더: 미리 보기라 진짜로 읽지는 않고, 연결하면 닷새 뒤 '가족 모임'(이틀 동안) 하나가 생긴다 */
+  calendars = [];
+
   constructor() {
     this.events = this.load() ?? sampleEvents();
     this.save();
@@ -78,6 +85,15 @@ class DemoServer {
 
   async signIn() {}
   signOut() { this.events = sampleEvents(); this.save(); }
+
+  /** Edge Function 흉내: 캘린더 가져오기는 가져온 때만 찍는다 */
+  async fn(name) {
+    if (!navigator.onLine) throw new NetworkError('offline (demo)');
+    if (name !== 'care-calendar') throw new Error(`unknown function ${name}`);
+    const fresh = this.calendars.filter((c) => !c.synced_at);
+    this.calendars = this.calendars.map((c) => ({ ...c, synced_at: new Date().toISOString(), count: 1 }));
+    return { synced: fresh.length, failed: 0 };
+  }
 
   async rpc(name, args = {}) {
     if (!navigator.onLine) throw new NetworkError('offline (demo)');
@@ -91,8 +107,8 @@ class DemoServer {
       case 'care_timeline': return this.timeline(args.p_days);
       case 'care_measures': return this.measures();
       case 'care_day': return this.day(args.p_day);
-      case 'care_upcoming': return this.upcoming();
-      case 'care_appointments': return this.upcoming();
+      case 'care_upcoming': return this.withCalendar(this.upcoming());
+      case 'care_appointments': return this.withCalendar(this.upcoming());
       case 'care_vaccines': {
         const ago = (days, text) => ({ id: `v-${days}-${text}`, at: minutesAgo(days * 1440), text, hospital: null });
         const sample = [ago(149, 'B형간염 1차'), ago(130, 'BCG'), ago(88, '헥사심 1차'), ago(88, '폐렴구균 1차'), ago(88, '로타텍 1차'), ago(46, 'RSV 항체 주사'), ago(25, '헥사심 2차'), ago(25, '폐렴구균 2차'), ago(25, '로타텍 2차')];
@@ -129,6 +145,26 @@ class DemoServer {
       case 'care_remove_phrase':
         this.phrases = this.phrases.filter((p) => p.id !== args.p_id);
         return { status: 'removed', id: args.p_id };
+      case 'care_calendars': return this.calendars.map(({ url, ...c }) => ({ ...c, host: url.replace(/^https:\/\/([^/:]+).*$/, '$1') }));
+      case 'care_set_calendar': {
+        const url = String(args.p.url || '').trim().replace(/^webcal:\/\//i, 'https://');
+        const old = this.calendars.find((c) => c.id === args.p.id);
+        if (!String(args.p.name || '').trim() || (url ? !/^https:\/\/\S+$/.test(url) : !old)) throw new Error('bad_calendar');
+        const id = old?.id || crypto.randomUUID();
+        const next = { id, name: args.p.name.trim(), url: url || old.url, synced_at: url && url !== old?.url ? null : old?.synced_at ?? null, error: null, count: url && url !== old?.url ? 0 : old?.count ?? 0 };
+        this.calendars = [...this.calendars.filter((c) => c.id !== id), next];
+        return { status: 'saved', id };
+      }
+      case 'care_remove_calendar':
+        this.calendars = this.calendars.filter((c) => c.id !== args.p_id);
+        return { status: 'removed', id: args.p_id };
+      case 'care_todos': return this.todoList();
+      case 'care_set_todo': return this.setTodo(args.p);
+      case 'care_done_todo': return this.doneTodo(args.p_id, args.p_done ?? true);
+      case 'care_cancel_todo':
+        this.todoList();
+        this.todos = this.todos.filter((t) => t.id !== args.p_id);
+        return { status: 'cancelled', id: args.p_id };
       case 'care_set_sleep_end': return this.setSleepEnd(args.p_id, args.p_ended_at);
       case 'care_voice_log': {   // 호출어 시험 기록: 미리 보기에서는 화면 시험용으로만 남긴다
         const log = (window.__albamVoiceLog ??= []);
@@ -192,6 +228,14 @@ class DemoServer {
     return { status: 'cancelled', id };
   }
 
+  /** 가져온 캘린더 일정을 섞는다(supabase/029 의 care_upcoming 흉내) */
+  withCalendar(list) {
+    const today = this.todayKey();
+    const mine = this.calendars.filter((c) => c.synced_at).map((c) => ({ id: `cal:${c.id}`, on_date: addDays(today, 5), end_date: addDays(today, 6), at_time: null, kind: 'appointment',
+      title: '가족 모임', place: '할머니 댁', items: [], note: null, days_left: 5, source: 'calendar', calendar: c.name }));
+    return [...list.map((a) => ({ source: 'board', calendar: null, end_date: null, ...a })), ...mine].sort((a, b) => a.on_date.localeCompare(b.on_date));
+  }
+
   /** 다가오는 일정: 미리 보기라 20일 뒤 예방접종 하나(?demo&appt=2 처럼 남은 날을 바꿔 볼 수 있다) */
   upcoming() {
     if (this.appointments) {
@@ -203,6 +247,52 @@ class DemoServer {
     const d = new Date(); d.setDate(d.getDate() + left);
     const on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return [{ id: 'demo-appointment', on_date: on, at_time: null, kind: 'vaccine', title: '예방접종', place: null, items: ['헥사심 3차', '폐렴구균 3차', '로타텍 3차', '독감 1차'], days_left: left }];
+  }
+
+  // ── 할 일 ──
+  todayKey() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+  todoList() {
+    const today = this.todayKey();
+    this.todos ??= [
+      { id: 'demo-todo-1', title: '젖병 소독', note: null, due_date: today, repeat: 'daily', repeat_days: [], repeat_every: null, done_at: null },
+      { id: 'demo-todo-2', title: '분유 주문', note: '압타밀 2통', due_date: addDays(today, -1), repeat: null, repeat_days: [], repeat_every: null, done_at: null },
+      { id: 'demo-todo-3', title: '분리수거', note: null, due_date: firstDue({ repeat: 'weekly', repeat_days: [2, 5] }, addDays(today, 1)), repeat: 'weekly', repeat_days: [2, 5], repeat_every: null, done_at: null },
+      { id: 'demo-todo-4', title: '카시트 알아보기', note: null, due_date: null, repeat: null, repeat_days: [], repeat_every: null, done_at: null },
+    ];
+    const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    return { today, todos: this.todos.map((t) => ({ ...t, done_today: !!t.done_at && dayOf(t.done_at) === today })) };
+  }
+
+  setTodo(p) {
+    const today = this.todayKey();
+    const old = this.todoList().todos.find((t) => t.id === p.id);
+    const t = { id: p.id || crypto.randomUUID(), title: String(p.title || '').trim(), note: p.note || null, repeat: p.repeat || null,
+      repeat_days: p.repeat_days || [], repeat_every: p.repeat_every ?? null, due_date: p.due_date || null, done_at: old?.done_at ?? null };
+    if (!t.title) throw new Error('bad_todo');
+    if (t.repeat === 'monthly' && !t.repeat_days.length) t.repeat_days = [Number((t.due_date || today).slice(8, 10))];
+    if (t.repeat && !t.due_date) t.due_date = firstDue(t, today);
+    this.todos = [...this.todos.filter((x) => x.id !== t.id), t];
+    return { status: 'saved', id: t.id, due_date: t.due_date };
+  }
+
+  doneTodo(id, done) {
+    const today = this.todayKey();
+    const t = this.todoList().todos.find((x) => x.id === id);
+    const real = this.todos.find((x) => x.id === id);
+    if (!t) return { status: 'not_found', id };
+    if (!done) {
+      const log = this.todoLog.findLast((l) => l.id === id);
+      if (!log) return { status: 'not_done', id };
+      this.todoLog = this.todoLog.filter((l) => l !== log);
+      Object.assign(real, { due_date: log.prev_due, done_at: log.prev_done_at });
+      return { status: 'undone', id, due_date: log.prev_due };
+    }
+    if (t.repeat ? t.done_today && t.due_date > today : t.done_at) return { status: 'already', id };
+    this.todoLog.push({ id, prev_due: t.due_date, prev_done_at: t.done_at });
+    real.done_at = new Date().toISOString();
+    if (t.repeat) real.due_date = dueAfterDone(t, today);
+    return { status: 'done', id, due_date: real.due_date };
   }
 
   /** 측정 기록: 미리 보기라 지난번 값 두 개를 넣어 둔다(성별도 예시) */

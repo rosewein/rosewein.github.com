@@ -897,9 +897,13 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#sleepBtn') === '잠들었어요' && /~/.test(await text(page, '#sleepDetail')), '잠 카드: 깬 지 + 잠들었어요');
   check(/D\+\d+ · \d+개월/.test(await text(page, '#age')), `나이 줄 (${await text(page, '#age')})`);
   const more = await page.$$eval('#moreGrid button', (b) => b.map((x) => x.textContent));
-  check(more[0] === '산책' && more.includes('예방접종') && more.includes('영유아검진') && !more.includes('수유'), `더 넣기 버튼 ${more.join(' ')}`);
+  check(more[0] === '이유식' && more.includes('예방접종') && more.includes('영유아검진') && !more.includes('수유'), `더 넣기 버튼 ${more.join(' ')}`);
   await page.waitForFunction(() => !document.querySelector('#upcomingSec').hidden);
   check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20$/.test(await text(page, '#upcomingList')), `다가오는 일정은 미리부터 다 보임 (${await text(page, '#upcomingList')})`);
+  // 오늘 할 일: 기한이 오늘이거나 지난 것만(미리 보기: 어제까지였던 분유 주문, 매일 하는 젖병 소독)
+  await page.waitForFunction(() => !document.querySelector('#todayTodoSec').hidden);
+  const todayTodos = () => page.$$eval('#todayTodoList .todo', (r) => r.map((x) => x.textContent).join(' | '));
+  check(await text(page, '#todayTodoHead') === '오늘 할 일 2' && await todayTodos() === '분유 주문압타밀 2통1일 지남 | 젖병 소독매일오늘', `오늘 할 일 (${await todayTodos()})`);
   check(await noOverflow(), '옆으로 넘치지 않음');
   check((await small()).length === 0, `누르는 것은 모두 44px 이상 ${(await small()).join(' ')}`);
   await shot(page, 'phone-home');
@@ -1116,8 +1120,7 @@ async function phoneFlow(browser, base) {
   check(await page.$eval('#tabs [data-view="records"]', (b) => b.classList.contains('on')), '막대를 누르면 그날 기록 쪽으로');
   // 설정 쪽: 일정 넣기·고치기, 문구 모아 보기, 더 넣기 버튼 숨기기·순서
   await page.click('#tabs [data-view="settings"]');
-  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 1);
-  check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20›$/.test(await text(page, '#apptList')), `일정 목록 (${await text(page, '#apptList')})`);
+  await page.waitForFunction(() => document.querySelectorAll('#phraseKinds .rec').length > 0);
   check(/수유 유산균, 비타민D/.test(await text(page, '#phraseKinds')) && /목욕 머리 감김/.test(await text(page, '#phraseKinds')), '문구가 종류마다 한 줄로');
   check(await noOverflow() && (await small()).length === 0, `설정 쪽: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   // 예방접종 일정표: 표준 일정에 맞은 기록·예약을 맞춰 본다
@@ -1147,9 +1150,80 @@ async function phoneFlow(browser, base) {
   await shot(page, 'phone-settings');
   const toggle = await page.$eval('#typeList .btn.toggle.on', (b) => { const c = getComputedStyle(b); return c.color !== c.backgroundColor; });
   check(toggle, '[보임] 글자가 바탕색과 달라 읽힘');
+  // 할 일·일정 쪽: 할 일(한 번짜리 + 되풀이)
+  await page.click('#tabs [data-view="plan"]');
+  const todoRows = () => page.$$eval('#todoList > *', (r) => r.map((x) => x.textContent).join(' | '));
+  await page.waitForFunction(() => document.querySelectorAll('#todoList .todo').length === 4);
+  check(/^오늘 · 밀린 것 2 \| 분유 주문압타밀 2통1일 지남 \| 젖병 소독매일오늘 \| 언제든 \| 카시트 알아보기 \| 앞으로 \| 분리수거매주 화·금(내일|D-\d) · \d+월 \d+일 [화금]$/.test(await todoRows()), `할 일 묶음 (${await todoRows()})`);
+  check(await page.$eval('#todoList .todo.over .left', (n) => n.textContent) === '1일 지남', '밀린 할 일은 따로 표시');
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 1);
+  check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20›$/.test(await text(page, '#apptList')), `일정 목록 (${await text(page, '#apptList')})`);
+  check(await noOverflow() && (await small()).length === 0, `할 일·일정 쪽: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await shot(page, 'phone-plan');
+  // 되풀이를 끝내면 다음 날짜로 넘어가고 끝낸 것에 남는다. [취소]로 되돌린다
+  await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
+  await page.waitForFunction(() => /^끝냈어요 · 젖병 소독 · 다음 \d+월 \d+일 .$/.test(document.querySelector('#noticeText').textContent));
+  check(/^오늘 · 밀린 것 1 .* \| 끝낸 것 1 \| ✓젖병 소독매일$/.test(await todoRows()), `끝낸 되풀이는 끝낸 것으로 (${await todoRows()})`);
+  await page.click('#undoBtn');
+  await page.waitForFunction(() => document.querySelectorAll('#todoList .todo.done').length === 0);
+  check(/^오늘 · 밀린 것 2 /.test(await todoRows()), '[취소]: 다시 오늘 할 일로');
+  // ✓ 를 눌러도 되돌린다
+  await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
+  await page.waitForSelector('#todoList [aria-label="젖병 소독 되돌리기"]');
+  await page.click('#todoList [aria-label="젖병 소독 되돌리기"]');
+  await page.waitForFunction(() => document.querySelector('#noticeText').textContent === '되돌렸어요 · 젖병 소독');
+  check(/^오늘 · 밀린 것 2 /.test(await todoRows()), '✓ 를 누르면 되돌림');
+  // 넣기: 이름이 없거나 요일을 안 고르면 안 들어간다
+  await page.click('#todoAdd');
+  check(await page.evaluate(() => document.activeElement?.id) === 'todoTitle' && await text(page, '#todoTitle') === '할 일 넣기', '할 일 창: 자판이 바로 뜨지 않게 제목에 초점');
+  await page.click('#todoForm button[type=submit]');
+  check(await text(page, '#todoMsg') === '무슨 일인지 써 주세요', '이름 없는 할 일은 안 넣음');
+  await page.fill('#todoName', '화분 물 주기');
+  check(!(await page.isVisible('#todoDays')) && !(await page.isVisible('#todoEveryField')) && await text(page, '#todoDateLabel') === '기한(없어도 됨)', '한 번짜리: 요일·며칠마다 칸이 없음');
+  await page.click('#todoRepeat [data-repeat="weekly"]');
+  await page.click('#todoForm button[type=submit]');
+  check(await text(page, '#todoMsg') === '요일을 골라 주세요', '요일 되풀이는 요일을 골라야');
+  check((await small()).length === 0, `할 일 창: 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await shot(page, 'phone-todo');
+  await page.click('#todoRepeat [data-repeat="every"]');
+  check(await page.isVisible('#todoEveryField') && await page.inputValue('#todoEvery') === '3' && !(await page.isVisible('#todoDays')), '며칠마다: 3일부터');
+  await page.click('#todoForm button[type=submit]');
+  await page.waitForFunction(() => /화분 물 주기3일마다오늘/.test(document.querySelector('#todoList').textContent));
+  check(/^오늘 · 밀린 것 3 /.test(await todoRows()), '날짜를 비운 며칠마다는 오늘부터');
+  // 한 번짜리(기한 없음) → 언제든, 끝내면 끝낸 것
+  await page.click('#todoAdd');
+  await page.fill('#todoName', '기저귀 사기');
+  await page.click('#todoForm button[type=submit]');
+  await page.waitForFunction(() => /언제든 \| 카시트 알아보기 \| 기저귀 사기|언제든 \| 기저귀 사기 \| 카시트 알아보기/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
+  await page.click('#todoList [aria-label="기저귀 사기 끝냄"]');
+  await page.waitForFunction(() => /끝낸 것 1 \| ✓기저귀 사기$/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
+  check(await text(page, '#noticeText') === '끝냈어요 · 기저귀 사기', '한 번짜리를 끝냄');
+  // 고치기 → 기한을 내일로, 지우기는 두 번
+  await page.click('#todoList [aria-label="분유 주문 고치기"]');
+  check(await text(page, '#todoTitle') === '할 일 고치기' && await page.inputValue('#todoNote') === '압타밀 2통', '할 일 고치기 창에 지금 값');
+  const dayAfter = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  await page.fill('#todoDate', dayAfter);
+  await page.click('#todoForm button[type=submit]');
+  await page.waitForFunction(() => /분유 주문압타밀 2통내일 · /.test(document.querySelector('#todoList').textContent));
+  check(/^오늘 · 밀린 것 2 /.test(await todoRows()), '기한을 내일로 미루면 앞으로에');
+  await page.click('#todoList [aria-label="카시트 알아보기 고치기"]');
+  await page.click('#todoDelete');
+  check(await text(page, '#todoDelete') === '한 번 더 누르면 지워요', '할 일 지우기 한 번: 다시 묻기');
+  await page.click('#todoDelete');
+  await page.waitForFunction(() => !/카시트/.test(document.querySelector('#todoList').textContent));
+  check(true, '할 일 지우기는 두 번');
+  // 입력 쪽의 오늘 할 일에서도 끝낸다
+  await page.click('#tabs [data-view="home"]');
+  check(await text(page, '#todayTodoHead') === '오늘 할 일 2' && /^젖병 소독매일오늘 \| 화분 물 주기3일마다오늘$|^화분 물 주기3일마다오늘 \| 젖병 소독매일오늘$/.test(await todayTodos()), `입력 쪽 오늘 할 일에 바로 반영 (${await todayTodos()})`);
+  await page.click('#todayTodoList [aria-label="화분 물 주기 끝냄"]');
+  await page.waitForFunction(() => document.querySelector('#todayTodoHead').textContent === '오늘 할 일 1');
+  check(/^끝냈어요 · 화분 물 주기 · 다음 /.test(await text(page, '#noticeText')), '입력 쪽에서 끝냄');
+  await page.click('#todayTodoAll');
+  check(await page.isVisible('#viewPlan') && await page.$eval('#tabs [data-view="plan"]', (b) => b.classList.contains('on')), '[모두 보기]: 할 일·일정 쪽으로');
+  await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
   // 새 일정
   await page.click('#apptAdd');
-  check(await page.evaluate(() => document.activeElement?.id) === 'apptTitle' && await page.inputValue('#apptName') === '예방접종', '일정 창: 날짜 칸에 초점이 가지 않고, 이름은 예방접종부터');
+  check(await page.evaluate(() => document.activeElement?.id) === 'apptTitle' && await page.inputValue('#apptName') === '', '일정 창: 날짜 칸에 초점이 가지 않고, 이름은 비어 있음');
   await page.click('#apptForm button[type=submit]');
   const tomorrow = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   await page.fill('#apptDate', tomorrow);
@@ -1181,6 +1255,48 @@ async function phoneFlow(browser, base) {
   await page.click('#apptDelete');
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0);
   check(await text(page, '#apptEmpty') === '넣어 둔 일정이 없어요', '일정이 없을 때 안내');
+  // 아이폰 캘린더 연결: 공개 캘린더 주소를 넣으면 그 일정이 일정 목록에 같이 보인다(미리 보기: 닷새 뒤 가족 모임)
+  check(await page.isVisible('#calEmpty') && !(await page.isVisible('#calSync')), '연결한 캘린더가 없으면 안내만');
+  await page.click('#calAdd');
+  check(await page.evaluate(() => document.activeElement?.id) === 'calTitle' && await text(page, '#calTitle') === '캘린더 연결', '캘린더 창');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === '캘린더 이름을 써 주세요', '이름 없는 캘린더는 안 넣음');
+  await page.fill('#calName', '가족');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === '공개 캘린더 주소를 붙여 넣어 주세요', '주소 없는 캘린더는 안 넣음');
+  await page.fill('#calUrl', 'ftp://example.com/a.ics');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === 'webcal:// 이나 https:// 로 시작하는 주소여야 해요', 'webcal·https 주소만');
+  check((await small()).length === 0, `캘린더 창: 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.fill('#calUrl', 'webcal://p12-caldav.icloud.com/published/2/abcDEF');
+  await page.click('#calForm button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#noticeText').textContent === '캘린더를 가져왔어요');
+  check(/^가족 일정 1개 · (방금|1분 전에) 가져옴›$/.test(await text(page, '#calList')), `연결한 캘린더 (${await text(page, '#calList')})`);
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 1);
+  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . 가족 모임 · 할머니 댁가족 캘린더D-5$/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
+  check(await page.$eval('#apptList .rec.cal', (r) => r.tagName) === 'DIV', '가져온 일정은 누르는 줄이 아님(아이폰 캘린더에서 고친다)');
+  check(await noOverflow() && (await small()).length === 0, `캘린더 연결 뒤: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await shot(page, 'phone-calendar');
+  await page.click('#tabs [data-view="home"]');
+  await page.waitForFunction(() => /가족 모임D-5$/.test(document.querySelector('#upcomingList').textContent));
+  check(true, '가져온 일정이 입력 쪽 다가오는 일정에도');
+  // 이름만 고치기(주소는 비워 두면 그대로), 연결 끊기는 두 번
+  await page.click('#tabs [data-view="plan"]');
+  await page.click('#calList .rec');
+  check(await text(page, '#calTitle') === '캘린더 고치기' && await page.inputValue('#calUrl') === '' && /p12-caldav\.icloud\.com/.test(await page.getAttribute('#calUrl', 'placeholder')), '고치기 창은 주소를 보여 주지 않고 어디 것인지만');
+  await page.fill('#calName', '우리 집');
+  await page.click('#calForm button[type=submit]');
+  await page.waitForFunction(() => /^우리 집 일정 1개/.test(document.querySelector('#calList').textContent));
+  check(true, '캘린더 이름만 고침');
+  await page.click('#calList .rec');
+  await page.click('#calDelete');
+  check(await text(page, '#calDelete') === '한 번 더 누르면 끊어요', '연결 끊기 한 번: 다시 묻기');
+  await page.click('#calDelete');
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0 && document.querySelectorAll('#calList .rec').length === 0);
+  check(true, '연결을 끊으면 가져온 일정도 사라짐');
+  await page.click('#tabs [data-view="settings"]');
+  await page.waitForFunction(() => document.querySelectorAll('#typeList .typeRow').length > 0);
   // 더 넣기 버튼: 터미타임 숨기기, 예방접종을 맨 위로
   await page.click('#typeList [aria-label="터미타임 더 넣기에 보임"]');
   await page.waitForSelector('#typeList [aria-label="터미타임 더 넣기에 숨김"]');

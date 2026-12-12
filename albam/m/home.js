@@ -1,4 +1,4 @@
-// 입력 쪽: 수유·기저귀·잠 카드(상태 + 바로 저장 버튼), 더 넣기 버튼, 다가오는 일정.
+// 입력 쪽: 수유·기저귀·잠 카드(상태 + 바로 저장 버튼), 더 넣기 버튼, 오늘 할 일, 다가오는 일정.
 //
 //   수유 · 먹은 지          11:25 · 200ml
 //   2시간 35분
@@ -7,12 +7,14 @@
 // 수유량은 마지막으로 먹인 양에서 시작한다. [양 바꾸기]는 이번 한 번만 다른 양으로.
 //   같이 [유산균] [비타민D] [+]         ← 수유에 붙이는 문구. 먹이기 전에 켜 두면 다음 수유에, 먹이는 중이면 그 수유에 바로 붙는다
 // 지난 시간이 기준(config.js hungryMinutes·diaperMinutes·awakeMinutes)을 넘은 카드는 빨간 테두리.
+//   오늘 할 일 2          ○ 분유 주문 · 압타밀 2통   1일 지남     ← 기한이 오늘이거나 지난 것만. ○ 를 누르면 끝냄
 
 import { KIND, SOURCE, feedingNow, sleepingNow, moreTypes, setRecordTypes } from '../src/domain.js';
 import { agoParts, formatClockOn, formatLongDate } from '../src/time.js';
 import { stepMachine, machineLabel } from '../src/formula.js';
 import { ageParts, diaperDetail, hungryLimit } from '../src/ui/status.js';
 import { memoHas, toggleMemo } from './phrases.js';
+import { todoRow } from './plan.js';
 
 const $ = (s) => document.querySelector(s);
 const setText = (sel, text) => { const n = $(sel); if (n.textContent !== text) n.textContent = text; };
@@ -27,6 +29,7 @@ const MAX_ML = 500;
 /**
  * @param {{cfg: object, state: {summary: object|null}, now: () => Date, save: Function, finishFeed: Function, wake: Function,
  *          openEntry: (kind: string) => void, upcoming: {all: (now: Date) => object[]},
+ *          todos: {groups: Function, today: () => string}, toggleTodo: (t: object) => void, openPlan: () => void,
  *          phrases: {renderChips: Function}, attachMemo: (id: string, memo: string) => Promise<void>}} ctx
  */
 export function setupHome(ctx) {
@@ -115,13 +118,25 @@ export function setupHome(ctx) {
       const row = document.createElement('div');
       row.className = 'appt';
       const what = document.createElement('span');
-      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;
+      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;   // 아이폰 캘린더에서 가져온 일정도 같은 줄
       const left = document.createElement('span');
       left.className = 'left';
       left.textContent = a.left;
       row.append(what, left);
       return row;
     }));
+  }
+
+  let todoKey = '';
+  function renderTodos() {
+    const today = ctx.todos.today();
+    const list = ctx.todos.groups().now;
+    const key = JSON.stringify([today, list]);
+    if (key === todoKey) return;
+    todoKey = key;
+    $('#todayTodoSec').hidden = !list.length;
+    setText('#todayTodoHead', `오늘 할 일 ${list.length}`);
+    $('#todayTodoList').replaceChildren(...list.map((t) => todoRow(t, today, { onCheck: ctx.toggleTodo })));
   }
 
   function render() {
@@ -134,6 +149,7 @@ export function setupHome(ctx) {
     renderDiaper(s, now);
     renderSleep(s, now);
     renderMore(s);
+    renderTodos();
     renderUpcoming(now);
   }
 
@@ -165,6 +181,7 @@ export function setupHome(ctx) {
   for (const b of document.querySelectorAll('[data-diaper]')) {
     b.addEventListener('click', () => ctx.save({ kind: KIND.DIAPER, occurred_at: ctx.now(), detail: { type: b.dataset.diaper }, source: SOURCE.PHONE }));
   }
+  $('#todayTodoAll').addEventListener('click', () => ctx.openPlan());
   $('#sleepBtn').addEventListener('click', () => {
     const sleeping = sleepingNow(state.summary);
     if (sleeping) ctx.wake(sleeping);
