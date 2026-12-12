@@ -14,7 +14,7 @@ import { agoParts, formatClockOn, formatLongDate } from '../src/time.js';
 import { stepMachine, machineLabel } from '../src/formula.js';
 import { ageParts, diaperDetail, hungryLimit } from '../src/ui/status.js';
 import { memoHas, toggleMemo } from './phrases.js';
-import { todoRow } from './plan.js';
+import { todoRow, whenLine } from './plan.js';
 
 const $ = (s) => document.querySelector(s);
 const setText = (sel, text) => { const n = $(sel); if (n.textContent !== text) n.textContent = text; };
@@ -118,11 +118,9 @@ export function setupHome(ctx) {
       const row = document.createElement('div');
       row.className = 'appt';
       const what = document.createElement('span');
-      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;   // 아이폰 캘린더에서 가져온 일정도 같은 줄
-      const left = document.createElement('span');
-      left.className = 'left';
-      left.textContent = a.left;
-      row.append(what, left);
+      // 윗줄에 날짜·남은 날·시간, 아랫줄에 일정 이름(같은 색 한 줄이면 날짜와 이름이 안 갈린다). 아이폰 캘린더에서 가져온 일정도 같은 모양
+      what.append(whenLine(a.date, a.left), ' ', `${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`);
+      row.append(what);
       return row;
     }));
   }

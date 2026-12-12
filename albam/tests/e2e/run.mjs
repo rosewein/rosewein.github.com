@@ -899,7 +899,7 @@ async function phoneFlow(browser, base) {
   const more = await page.$$eval('#moreGrid button', (b) => b.map((x) => x.textContent));
   check(more[0] === '이유식' && more.includes('예방접종') && more.includes('영유아검진') && !more.includes('수유'), `더 넣기 버튼 ${more.join(' ')}`);
   await page.waitForFunction(() => !document.querySelector('#upcomingSec').hidden);
-  check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20$/.test(await text(page, '#upcomingList')), `다가오는 일정은 미리부터 다 보임 (${await text(page, '#upcomingList')})`);
+  check(/^\d+월 \d+일 . D-20 예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차$/.test(await text(page, '#upcomingList')), `다가오는 일정은 미리부터 다 보임 (${await text(page, '#upcomingList')})`);
   // 오늘 할 일: 기한이 오늘이거나 지난 것만(미리 보기: 어제까지였던 분유 주문, 매일 하는 젖병 소독)
   await page.waitForFunction(() => !document.querySelector('#todayTodoSec').hidden);
   const todayTodos = () => page.$$eval('#todayTodoList .todo', (r) => r.map((x) => x.textContent).join(' | '));
@@ -1157,7 +1157,7 @@ async function phoneFlow(browser, base) {
   check(/^오늘 · 밀린 것 2 \| 분유 주문압타밀 2통1일 지남 \| 젖병 소독매일오늘 \| 언제든 \| 카시트 알아보기 \| 앞으로 \| 분리수거매주 화·금(내일|D-\d) · \d+월 \d+일 [화금]$/.test(await todoRows()), `할 일 묶음 (${await todoRows()})`);
   check(await page.$eval('#todoList .todo.over .left', (n) => n.textContent) === '1일 지남', '밀린 할 일은 따로 표시');
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 1);
-  check(/예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차D-20›$/.test(await text(page, '#apptList')), `일정 목록 (${await text(page, '#apptList')})`);
+  check(/^\d+월 \d+일 . D-20 예방접종 · 헥사심 3차, 폐렴구균 3차, 로타텍 3차, 독감 1차›$/.test(await text(page, '#apptList')), `일정 목록 (${await text(page, '#apptList')})`);
   check(await noOverflow() && (await small()).length === 0, `할 일·일정 쪽: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await shot(page, 'phone-plan');
   // 재고(기저귀): 단계별 남은 수, 며칠분, 주문할 날(미리 보기: 3단계 65매 쓰는 중, 4단계 104매, 4단계 216매 오는 중, 하루 8매)
@@ -1245,7 +1245,7 @@ async function phoneFlow(browser, base) {
   // 되풀이를 끝내면 다음 날짜로 넘어가고 끝낸 것에 남는다. [취소]로 되돌린다
   await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
   await page.waitForFunction(() => /^끝냈어요 · 젖병 소독 · 다음 \d+월 \d+일 .$/.test(document.querySelector('#noticeText').textContent));
-  check(/^오늘 · 밀린 것 1 .* \| 끝낸 것 1 \| ✓젖병 소독매일$/.test(await todoRows()), `끝낸 되풀이는 끝낸 것으로 (${await todoRows()})`);
+  check(/^오늘 · 밀린 것 1 .* \| 끝낸 것 1 \| ✓젖병 소독매일( · 오늘 \d+회.*)?(오[전후] \d+:\d+ 완료.*)?$/.test(await todoRows()), `끝낸 되풀이는 끝낸 것으로 (${await todoRows()})`);
   await page.click('#undoBtn');
   await page.waitForFunction(() => document.querySelectorAll('#todoList .todo.done').length === 0);
   check(/^오늘 · 밀린 것 2 /.test(await todoRows()), '[취소]: 다시 오늘 할 일로');
@@ -1278,7 +1278,7 @@ async function phoneFlow(browser, base) {
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => /언제든 \| 카시트 알아보기 \| 기저귀 사기|언제든 \| 기저귀 사기 \| 카시트 알아보기/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
   await page.click('#todoList [aria-label="기저귀 사기 끝냄"]');
-  await page.waitForFunction(() => /끝낸 것 1 \| ✓기저귀 사기$/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
+  await page.waitForFunction(() => /끝낸 것 1 \| ✓기저귀 사기(오[전후] \d+:\d+ 완료.*)?$/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
   check(await text(page, '#noticeText') === '끝냈어요 · 기저귀 사기', '한 번짜리를 끝냄');
   // 고치기 → 기한을 내일로, 지우기는 두 번
   await page.click('#todoList [aria-label="분유 주문 고치기"]');
@@ -1315,7 +1315,7 @@ async function phoneFlow(browser, base) {
   await shot(page, 'phone-appointment');
   await page.click('#apptForm button[type=submit]');
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 2);
-  check(/영유아검진 · 소아과내일›/.test(await text(page, '#apptList .rec:first-child')), `넣은 일정이 가까운 순으로 (${await text(page, '#apptList .rec:first-child')})`);
+  check(/ 내일 .*영유아검진 · 소아과›/.test(await text(page, '#apptList .rec:first-child')), `넣은 일정이 가까운 순으로 (${await text(page, '#apptList .rec:first-child')})`);
   // 고치기 → 오늘로 당기면 [맞았어요]가 생긴다(접종 일정만)
   await page.locator('#apptList .rec', { hasText: '헥사심 3차' }).click();
   check(await text(page, '#apptTitle') === '일정 고치기' && !(await page.isVisible('#apptDone')), '아직 안 온 접종 일정에는 [맞았어요]가 없음');
@@ -1323,7 +1323,7 @@ async function phoneFlow(browser, base) {
   await page.fill('#apptDate', todayKey);
   await page.fill('#apptItems', '헥사심 3차, 독감 1차');
   await page.click('#apptForm button[type=submit]');
-  await page.waitForFunction(() => /오늘›/.test(document.querySelector('#apptList').textContent));
+  await page.waitForFunction(() => / 오늘 /.test(document.querySelector('#apptList').textContent));
   await page.locator('#apptList .rec', { hasText: '헥사심 3차' }).click();
   check(await page.isVisible('#apptDone'), '오늘인 접종 일정에는 [맞았어요 · 기록으로 옮기기]');
   await page.click('#apptDone');
@@ -1355,21 +1355,21 @@ async function phoneFlow(browser, base) {
   await page.waitForFunction(() => document.querySelector('#noticeText').textContent === '캘린더를 가져왔어요');
   check(/^가족 일정 2개 · (방금|1분 전에) 가져옴›$/.test(await text(page, '#calList')), `연결한 캘린더 (${await text(page, '#calList')})`);
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 2);
-  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . 가족 모임 · 할머니 댁가족 캘린더D-5/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
+  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . D-5 가족 모임 · 할머니 댁가족 캘린더/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
   check(await page.$eval('#apptList .rec.cal', (r) => r.tagName) === 'DIV', '가져온 일정은 누르는 줄이 아님(아이폰 캘린더에서 고친다)');
   // 캘린더의 접종 일정: 누르면 날짜·시간·백신이 채워진 창, 저장하면 알밤보드 일정과 한 줄로
-  check(/독감 2차 접종가족 캘린더 · 누르면 맞을 백신을 넣어요D-30›$/.test(await text(page, '#apptList')), `캘린더의 접종 일정 (${await text(page, '#apptList')})`);
+  check(/ D-30 10:00 독감 2차 접종가족 캘린더 · 누르면 맞을 백신을 넣어요›$/.test(await text(page, '#apptList')), `캘린더의 접종 일정 (${await text(page, '#apptList')})`);
   await page.click('#apptList button.rec.cal');
   check(await text(page, '#apptTitle') === '맞을 백신 넣기' && await page.inputValue('#apptItems') === '독감 2차' && await page.inputValue('#apptTime') === '10:00'
     && await page.inputValue('#apptName') === '예방접종' && await page.inputValue('#apptDate') !== '', '맞을 백신 넣기 창: 날짜·시간·백신이 채워져 있음');
   await page.click('#apptForm button[type=submit]');
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 1);
-  check(/10:00 예방접종 · 독감 2차D-30›$/.test(await text(page, '#apptList')), `저장하면 한 줄로 합쳐짐 (${await text(page, '#apptList')})`);
+  check(/ D-30 10:00 예방접종 · 독감 2차›$/.test(await text(page, '#apptList')), `저장하면 한 줄로 합쳐짐 (${await text(page, '#apptList')})`);
   check(await noOverflow() && (await small()).length === 0, `캘린더 연결 뒤: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await shot(page, 'phone-calendar');
   await page.click('#tabs [data-view="home"]');
-  await page.waitForFunction(() => /가족 모임D-5/.test(document.querySelector('#upcomingList').textContent));
+  await page.waitForFunction(() => / D-5 가족 모임/.test(document.querySelector('#upcomingList').textContent));
   check(true, '가져온 일정이 입력 쪽 다가오는 일정에도');
   // 이름만 고치기(주소는 비워 두면 그대로), 연결 끊기는 두 번
   await page.click('#tabs [data-view="plan"]');
@@ -1386,7 +1386,7 @@ async function phoneFlow(browser, base) {
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 0 && document.querySelectorAll('#calList .rec').length === 0);
   check(true, '연결을 끊으면 가져온 일정도 사라짐');
   // 넣어 둔 백신 일정은 알밤보드 것이라 남는다(시간도 같이 저장됐다). 뒤 시험을 위해 지운다
-  check(/^\d+월 \d+일 . 10:00 예방접종 · 독감 2차D-30›$/.test(await text(page, '#apptList')), `끊어도 알밤보드 일정은 남음 (${await text(page, '#apptList')})`);
+  check(/^\d+월 \d+일 . D-30 10:00 예방접종 · 독감 2차›$/.test(await text(page, '#apptList')), `끊어도 알밤보드 일정은 남음 (${await text(page, '#apptList')})`);
   await page.click('#apptList .rec');
   await page.click('#apptDelete');
   await page.click('#apptDelete');
