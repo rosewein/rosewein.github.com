@@ -25,6 +25,18 @@ import { dayKey } from './records.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+/**
+ * 일정 줄의 윗줄: 날짜·요일 바로 뒤에 남은 날(D-9·내일·오늘·3일 지남), 그 뒤에 시간. 여러 날 일정은 기간 뒤에 남은 날
+ * @param {string} date  describeAppointment 의 date("12월 21일 월 10:30", "12월 31일 목~1월 2일 토")
+ * @param {string} left  describeAppointment 의 left
+ */
+export function whenLine(date, left) {
+  const m = date.includes('~') ? null : /^(\d+월 \d+일 \S+)(.*)$/.exec(date);
+  const n = el('span', 'when');
+  n.append(`${m ? m[1] : date} `, el('span', 'dday', left), m ? m[2] : '');
+  return n;
+}
 const DELETE_CONFIRM_MS = 3000;
 const DEFAULT_EVERY = 3;
 const SYNC_EVERY_MS = 600000;
@@ -255,20 +267,20 @@ export function setupPlan(ctx) {
     $('#apptList').replaceChildren(...list.map((a) => {
       const d = describeAppointment(a, now, { past: true });
       const text = `${a.title}${a.items?.length ? ` · ${a.items.join(', ')}` : ''}${a.place ? ` · ${a.place}` : ''}`;
-      // 날짜는 작고 흐리게 윗줄, 일정 이름은 아랫줄
-      const bodyOf = () => { const s = el('span', 'body'); s.append(el('span', 'when', d.date), ' ', text); return s; };
+      // 윗줄에 날짜·남은 날·시간, 아랫줄에 일정 이름
+      const bodyOf = () => { const s = el('span', 'body'); s.append(whenLine(d.date, d.left), ' ', text); return s; };
       if (a.source === 'calendar') {
         // 아이폰 캘린더에서 온 일정: 보기만 한다. 접종 일정만 눌러서 맞을 백신을 넣을 수 있다
         const vaccine = a.kind === 'vaccine' && !a.end_date;
         const row = el(vaccine ? 'button' : 'div', 'rec cal');
         const body = bodyOf();
         body.append(el('span', 'hint', `${a.calendar || '아이폰'} 캘린더${vaccine ? ' · 누르면 맞을 백신을 넣어요' : ''}`));
-        row.append(body, el('span', 'left', d.left), el('span', 'go', vaccine ? '›' : ''));
+        row.append(body, el('span', 'go', vaccine ? '›' : ''));
         if (vaccine) row.addEventListener('click', () => openAppointment(null, draftFromCalendar(a)));
         return row;
       }
       const b = el('button', 'rec');
-      b.append(bodyOf(), el('span', 'left', d.left), el('span', 'go', '›'));
+      b.append(bodyOf(), el('span', 'go', '›'));
       b.addEventListener('click', () => openAppointment(a));
       return b;
     }));
