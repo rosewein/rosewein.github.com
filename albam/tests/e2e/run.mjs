@@ -1255,6 +1255,46 @@ async function phoneFlow(browser, base) {
   await page.click('#apptDelete');
   await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0);
   check(await text(page, '#apptEmpty') === '넣어 둔 일정이 없어요', '일정이 없을 때 안내');
+  // 아이폰 캘린더 연결: 공개 캘린더 주소를 넣으면 그 일정이 일정 목록에 같이 보인다(미리 보기: 닷새 뒤 가족 모임)
+  check(await page.isVisible('#calEmpty') && !(await page.isVisible('#calSync')), '연결한 캘린더가 없으면 안내만');
+  await page.click('#calAdd');
+  check(await page.evaluate(() => document.activeElement?.id) === 'calTitle' && await text(page, '#calTitle') === '캘린더 연결', '캘린더 창');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === '캘린더 이름을 써 주세요', '이름 없는 캘린더는 안 넣음');
+  await page.fill('#calName', '가족');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === '공개 캘린더 주소를 붙여 넣어 주세요', '주소 없는 캘린더는 안 넣음');
+  await page.fill('#calUrl', 'ftp://example.com/a.ics');
+  await page.click('#calForm button[type=submit]');
+  check(await text(page, '#calMsg') === 'webcal:// 이나 https:// 로 시작하는 주소여야 해요', 'webcal·https 주소만');
+  check((await small()).length === 0, `캘린더 창: 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.fill('#calUrl', 'webcal://p12-caldav.icloud.com/published/2/abcDEF');
+  await page.click('#calForm button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#noticeText').textContent === '캘린더를 가져왔어요');
+  check(/^가족 일정 1개 · (방금|1분 전에) 가져옴›$/.test(await text(page, '#calList')), `연결한 캘린더 (${await text(page, '#calList')})`);
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 1);
+  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . 가족 모임 · 할머니 댁가족 캘린더D-5$/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
+  check(await page.$eval('#apptList .rec.cal', (r) => r.tagName) === 'DIV', '가져온 일정은 누르는 줄이 아님(아이폰 캘린더에서 고친다)');
+  check(await noOverflow() && (await small()).length === 0, `캘린더 연결 뒤: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await shot(page, 'phone-calendar');
+  await page.click('#tabs [data-view="home"]');
+  await page.waitForFunction(() => /가족 모임D-5$/.test(document.querySelector('#upcomingList').textContent));
+  check(true, '가져온 일정이 입력 쪽 다가오는 일정에도');
+  // 이름만 고치기(주소는 비워 두면 그대로), 연결 끊기는 두 번
+  await page.click('#tabs [data-view="plan"]');
+  await page.click('#calList .rec');
+  check(await text(page, '#calTitle') === '캘린더 고치기' && await page.inputValue('#calUrl') === '' && /p12-caldav\.icloud\.com/.test(await page.getAttribute('#calUrl', 'placeholder')), '고치기 창은 주소를 보여 주지 않고 어디 것인지만');
+  await page.fill('#calName', '우리 집');
+  await page.click('#calForm button[type=submit]');
+  await page.waitForFunction(() => /^우리 집 일정 1개/.test(document.querySelector('#calList').textContent));
+  check(true, '캘린더 이름만 고침');
+  await page.click('#calList .rec');
+  await page.click('#calDelete');
+  check(await text(page, '#calDelete') === '한 번 더 누르면 끊어요', '연결 끊기 한 번: 다시 묻기');
+  await page.click('#calDelete');
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0 && document.querySelectorAll('#calList .rec').length === 0);
+  check(true, '연결을 끊으면 가져온 일정도 사라짐');
   await page.click('#tabs [data-view="settings"]');
   await page.waitForFunction(() => document.querySelectorAll('#typeList .typeRow').length > 0);
   // 더 넣기 버튼: 터미타임 숨기기, 예방접종을 맨 위로

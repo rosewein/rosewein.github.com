@@ -9,6 +9,9 @@
 //   일정                                             [+ 일정 넣기]
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
 //     지난 2주 안의 일정도 남아 있다("3일 지남"): 접종한 날 [맞았어요]를 잊어도 나중에 옮길 수 있게
+//     12월 31일 목~1월 2일 토 할머니 댁      D-19     ← 아이폰 캘린더에서 가져온 일정. 아래에 캘린더 이름, 여기서는 못 고친다
+//   아이폰 캘린더                                    [+ 캘린더 연결]
+//     가족 · 일정 12개 · 10분 전에 가져옴  ›          ← 공개 캘린더 주소를 넣어 두면 서버가 읽어 온다(supabase/029, docs/CALENDAR.md)
 //
 // ○ 를 누르면 끝냄(되풀이는 다음 날짜로 넘어감), 글을 누르면 고치기 창.
 // 여기서 바꾼 것은 Supabase 에 들어가서 다른 폰에도 같이 보인다. 연결돼 있을 때만 된다(쌓아 두지 않는다).
@@ -22,6 +25,7 @@ const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const DELETE_CONFIRM_MS = 3000;
 const DEFAULT_EVERY = 3;
+const SYNC_EVERY_MS = 600000;
 const GROUPS = [['now', '오늘 · 밀린 것'], ['anytime', '언제든'], ['later', '앞으로'], ['done', '끝낸 것']];
 /** 날짜 칸의 이름: 한 번짜리는 기한, 되풀이는 다음에 할 날 */
 const DATE_LABEL = { '': '기한(없어도 됨)', daily: '시작하는 날(비우면 오늘)', weekly: '시작하는 날(비우면 처음 오는 요일)', every: '다음에 할 날(비우면 오늘)', monthly: '다음에 할 날(이 날짜로 매달)' };
@@ -61,6 +65,30 @@ export function vaccineEvents(a, now) {
     if (a.place) detail.hospital = a.place;
     return { kind: 'vaccine', occurred_at: when, detail, source: SOURCE.PHONE };
   });
+}
+
+/**
+ * 캘린더 칸 → care_set_calendar 입력, 또는 못 넣는 이유(순수 함수). 고칠 때는 주소를 비우면 그대로 둔다
+ * @returns {{p?: object, error?: string}}
+ */
+export function buildCalendar({ id = null, name, url }) {
+  const title = String(name || '').trim();
+  const address = String(url || '').trim();
+  if (!title) return { error: '캘린더 이름을 써 주세요' };
+  if (title.length > 30) return { error: '이름은 30자까지 쓸 수 있어요' };
+  if (!address && !id) return { error: '공개 캘린더 주소를 붙여 넣어 주세요' };
+  if (address && !/^(webcal|https):\/\/\S+$/i.test(address)) return { error: 'webcal:// 이나 https:// 로 시작하는 주소여야 해요' };
+  const p = { name: title };
+  if (address) p.url = address;
+  if (id) p.id = id;
+  return { p };
+}
+
+/** 가져온 때: "방금 가져옴" / "10분 전에 가져옴" / "3시간 전에 가져옴" / "2일 전에 가져옴"(순수 함수) */
+export function syncedText(at, now) {
+  if (!at) return '아직 안 가져옴';
+  const min = Math.max(0, Math.round((now - new Date(at)) / 60000));
+  return min < 1 ? '방금 가져옴' : min < 60 ? `${min}분 전에 가져옴` : min < 1440 ? `${Math.floor(min / 60)}시간 전에 가져옴` : `${Math.floor(min / 1440)}일 전에 가져옴`;
 }
 
 /** 할 일 한 줄의 작은 글: "매주 화·금 · 압타밀 2통"(순수 함수) */
@@ -215,8 +243,17 @@ export function setupPlan(ctx) {
     const now = ctx.now();
     $('#apptList').replaceChildren(...list.map((a) => {
       const d = describeAppointment(a, now, { past: true });
+      const text = `${d.date} ${a.title}${a.items?.length ? ` · ${a.items.join(', ')}` : ''}${a.place ? ` · ${a.place}` : ''}`;
+      if (a.source === 'calendar') {
+        // 아이폰 캘린더에서 온 일정: 보기만 한다(누르는 줄이 아니다)
+        const row = el('div', 'rec cal');
+        const body = el('span', 'body', text);
+        body.append(el('span', 'hint', `${a.calendar || '아이폰'} 캘린더`));
+        row.append(body, el('span', 'left', d.left), el('span', 'go', ''));
+        return row;
+      }
       const b = el('button', 'rec');
-      b.append(el('span', 'body', `${d.date} ${a.title}${a.items?.length ? ` · ${a.items.join(', ')}` : ''}${a.place ? ` · ${a.place}` : ''}`), el('span', 'left', d.left), el('span', 'go', '›'));
+      b.append(el('span', 'body', text), el('span', 'left', d.left), el('span', 'go', '›'));
       b.addEventListener('click', () => openAppointment(a));
       return b;
     }));
@@ -291,8 +328,99 @@ export function setupPlan(ctx) {
     await afterChange();
   });
 
+  // ── 아이폰 캘린더: 공개 캘린더 주소를 넣어 두면 서버가 읽어 온다 ──
+  const calDialog = $('#cal');
+  let calendars = [];
+  let editingCal = null;
+  let calDeleteUntil = 0;
+  let lastSync = 0;
+  let syncing = false;
+
+  function renderCalendars() {
+    const now = ctx.now();
+    $('#calList').replaceChildren(...calendars.map((c) => {
+      const b = el('button', 'rec two');
+      const body = el('span', 'body');
+      body.append(el('span', 'val', c.name), ` 일정 ${c.count ?? 0}개 · ${syncedText(c.synced_at, now)}`);
+      if (c.error) body.append(el('span', 'hint warn', c.error));
+      b.append(body, el('span', 'go', '›'));
+      b.addEventListener('click', () => openCalendar(c));
+      return b;
+    }));
+    $('#calEmpty').hidden = calendars.length > 0;
+    $('#calSync').hidden = !calendars.length;
+    $('#calSync').disabled = syncing;
+    $('#calSync').textContent = syncing ? '가져오는 중…' : '지금 가져오기';
+  }
+  async function loadCalendars() {
+    try { calendars = await ctx.api.getCalendars(); } catch (e) { /* 지난번 것 */ }
+    renderCalendars();
+  }
+  /**
+   * 서버에 가져오라고 시킨다. 서버는 가져온 지 15분이 안 된 캘린더는 건너뛴다(force 면 전부).
+   * 화면에서도 10분에 한 번만 시킨다. 연결한 캘린더가 없으면 아무것도 안 한다.
+   */
+  async function syncCalendars(force = false) {
+    if (syncing || !calendars.length) return;
+    if (!force && Date.now() - lastSync < SYNC_EVERY_MS && calendars.every((c) => c.synced_at)) return;
+    syncing = true;
+    renderCalendars();
+    let r = null;
+    try { r = await ctx.api.syncCalendars(force); lastSync = Date.now(); } catch (e) { if (force) fail('캘린더를 가져오지'); }
+    syncing = false;
+    await loadCalendars();
+    if (r && (r.synced || r.failed)) await afterChange();
+    if (force && r) ctx.notify(r.failed ? '못 읽은 캘린더가 있어요' : '캘린더를 가져왔어요', r.failed ? 'warn' : '');
+  }
+  function renderCalButtons() {
+    const armed = Date.now() < calDeleteUntil;
+    $('#calDelete').hidden = !editingCal;
+    $('#calDelete').textContent = armed ? '한 번 더 누르면 끊어요' : '연결 끊기';
+    $('#calDelete').classList.toggle('warnBtn', armed);
+  }
+  function openCalendar(c) {
+    editingCal = c;
+    calDeleteUntil = 0;
+    $('#calTitle').textContent = c ? '캘린더 고치기' : '캘린더 연결';
+    $('#calName').value = c?.name ?? '';
+    $('#calUrl').value = '';
+    $('#calUrl').placeholder = c ? `바꾸지 않으려면 비워 두세요(지금: ${c.host || '넣어 둔 주소'})` : 'webcal://p00-caldav.icloud.com/published/…';
+    $('#calMsg').textContent = '';
+    renderCalButtons();
+    calDialog.showModal();
+  }
+  $('#calAdd').addEventListener('click', () => openCalendar(null));
+  $('#calClose').addEventListener('click', () => calDialog.close());
+  $('#calSync').addEventListener('click', () => syncCalendars(true));
+  $('#calForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { p, error } = buildCalendar({ id: editingCal?.id, name: $('#calName').value, url: $('#calUrl').value });
+    if (error) { $('#calMsg').textContent = error; return; }
+    try { await ctx.api.setCalendar(p); } catch (err) { $('#calMsg').textContent = /bad_calendar/.test(err.message) ? '주소를 다시 확인해 주세요' : '저장 못 했어요. 연결을 확인해 주세요'; return; }
+    calDialog.close();
+    await loadCalendars();
+    // 새로 넣었거나 주소를 바꿨으면 바로 가져온다
+    if (p.url) await syncCalendars(true); else ctx.notify('캘린더를 고쳤어요');
+  });
+  $('#calDelete').addEventListener('click', async () => {
+    if (!editingCal) return;
+    if (Date.now() >= calDeleteUntil) {
+      calDeleteUntil = Date.now() + DELETE_CONFIRM_MS;
+      renderCalButtons();
+      setTimeout(renderCalButtons, DELETE_CONFIRM_MS + 50);
+      return;
+    }
+    try { await ctx.api.removeCalendar(editingCal.id); } catch (err) { $('#calMsg').textContent = '끊지 못했어요. 연결을 확인해 주세요'; return; }
+    calDialog.close();
+    ctx.notify('캘린더 연결을 끊었어요');
+    await loadCalendars();
+    await afterChange();
+  });
+
   return {
-    show() { renderTodos(); renderAppointments(); loadTodos(); loadAppointments(); },
+    show() { renderTodos(); renderAppointments(); renderCalendars(); loadTodos(); loadAppointments(); loadCalendars().then(() => syncCalendars()); },
+    /** 앱을 열 때·돌아올 때: 연결한 캘린더가 있으면 새 일정을 가져오게 한다 */
+    async syncCalendars() { if (!calendars.length) await loadCalendars(); await syncCalendars(); },
     /** 입력 쪽의 '오늘 할 일'에서도 같은 끝냄·되돌리기를 쓴다 */
     toggleTodo,
     loadTodos,

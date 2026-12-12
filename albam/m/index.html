@@ -89,6 +89,13 @@
     <div id="apptList"></div>
     <div class="hint" id="apptEmpty">넣어 둔 일정이 없어요</div>
   </section>
+  <!-- 아이폰 캘린더: 공개 캘린더 주소를 넣어 두면 그 일정이 위 일정에 같이 보인다(보기만, 고치는 건 아이폰 캘린더에서) -->
+  <section>
+    <div class="secHead"><h2>아이폰 캘린더</h2><button class="btn small" id="calAdd">+ 캘린더 연결</button></div>
+    <div id="calList"></div>
+    <div class="hint" id="calEmpty">아이폰 캘린더에서 '공개 캘린더'를 켜고 그 주소를 넣으면, 거기 넣은 일정이 여기 일정에 같이 보여요.</div>
+    <button class="btn small" id="calSync" hidden>지금 가져오기</button>
+  </section>
 </main>
 
 <!-- 기록 쪽(m/records.js): 날짜를 넘기며 그날 기록. 줄을 누르면 고치기 -->
@@ -306,6 +313,22 @@
     <div class="row">
       <button type="button" class="btn" id="apptClose">닫기</button>
       <button type="button" class="btn" id="apptDelete" hidden>지우기</button>
+      <button type="submit" class="btn main grow">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 아이폰 캘린더 연결·고치기(m/plan.js) -->
+<dialog id="cal">
+  <form id="calForm">
+    <h2 id="calTitle" tabindex="-1" autofocus></h2>
+    <label class="field"><span>이름</span><input type="text" id="calName" maxlength="30" autocomplete="off" placeholder="예: 가족"></label>
+    <label class="field"><span>공개 캘린더 주소</span><input type="url" id="calUrl" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="hint">아이폰 캘린더 앱 → 아래 [캘린더] → 캘린더 옆 ⓘ → [공개 캘린더] 켜기 → [링크 공유]에서 복사. 이 주소를 아는 사람은 그 캘린더를 볼 수 있으니, 알밤보드에 보일 캘린더를 따로 두면 좋아요.</div>
+    <div class="hint warn" id="calMsg"></div>
+    <div class="row">
+      <button type="button" class="btn" id="calClose">닫기</button>
+      <button type="button" class="btn" id="calDelete" hidden>연결 끊기</button>
       <button type="submit" class="btn main grow">저장</button>
     </div>
   </form>

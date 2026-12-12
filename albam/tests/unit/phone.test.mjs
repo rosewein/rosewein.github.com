@@ -172,6 +172,21 @@ test('나이 글은 화면의 나이 줄과 같은 방식(2026-11-07 = 4개월 2
   assert.equal(ageText('2026-01-31', new Date(2026, 2, 1)), '1개월 2일');
 });
 
+test('아이폰 캘린더: 칸 → 저장 내용, 가져온 때', async () => {
+  const { buildCalendar, syncedText } = await import('../../m/plan.js');
+  assert.equal(buildCalendar({ name: ' ', url: 'webcal://x/y' }).error, '캘린더 이름을 써 주세요');
+  assert.equal(buildCalendar({ name: '가족', url: '' }).error, '공개 캘린더 주소를 붙여 넣어 주세요');
+  assert.equal(buildCalendar({ name: '가족', url: 'http://x/y' }).error, 'webcal:// 이나 https:// 로 시작하는 주소여야 해요');
+  assert.deepEqual(buildCalendar({ name: ' 가족 ', url: ' webcal://p12-caldav.icloud.com/published/2/abc ' }).p, { name: '가족', url: 'webcal://p12-caldav.icloud.com/published/2/abc' });
+  assert.deepEqual(buildCalendar({ id: 'c', name: '우리 집', url: '' }).p, { id: 'c', name: '우리 집' });   // 고칠 때 주소를 비우면 그대로
+  const now = new Date('2026-12-12T12:00:00+09:00');
+  assert.equal(syncedText(null, now), '아직 안 가져옴');
+  assert.equal(syncedText('2026-12-12T11:59:50+09:00', now), '방금 가져옴');
+  assert.equal(syncedText('2026-12-12T11:50:00+09:00', now), '10분 전에 가져옴');
+  assert.equal(syncedText('2026-12-12T09:00:00+09:00', now), '3시간 전에 가져옴');
+  assert.equal(syncedText('2026-12-10T09:00:00+09:00', now), '2일 전에 가져옴');
+});
+
 test('일정: 일정 칸 → 저장 내용, 맞은 접종 → 기록', async () => {
   const { parseItems, buildAppointment, vaccineEvents } = await import('../../m/plan.js');
   const { describeAppointment } = await import('../../src/ui/upcoming.js');
@@ -193,4 +208,11 @@ test('일정: 일정 칸 → 저장 내용, 맞은 접종 → 기록', async () 
   assert.equal(vaccineEvents({ on_date: '2026-11-14', at_time: '18:00', title: '예방접종', items: ['BCG'] }, now)[0].occurred_at.getTime(), now.getTime());
   assert.equal(describeAppointment({ on_date: '2026-11-11', title: '예방접종' }, now), null);
   assert.equal(describeAppointment({ on_date: '2026-11-11', title: '예방접종' }, now, { past: true }).left, '3일 지남');
+  // 여러 날 일정(아이폰 캘린더에서 가져온 것): 끝나는 날까지 '오늘', 끝난 뒤에는 지난 일정
+  const trip = (on, end) => describeAppointment({ on_date: on, end_date: end, title: '여행' }, now, { past: true });
+  assert.equal(`${trip('2026-11-12', '2026-11-15').date} / ${trip('2026-11-12', '2026-11-15').left}`, '11월 12일 목~15일 일 / 오늘');
+  assert.equal(`${trip('2026-11-30', '2026-12-02').date} / ${trip('2026-11-30', '2026-12-02').left}`, `11월 30일 월~12월 2일 수 / D-${Math.round((new Date(2026, 10, 30) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000)}`);
+  assert.equal(trip('2026-11-10', '2026-11-12').left, '2일 지남');
+  assert.equal(describeAppointment({ on_date: '2026-11-10', end_date: '2026-11-12', title: '여행' }, now), null);
+  assert.equal(describeAppointment({ on_date: '2026-11-12', end_date: '2026-11-12', at_time: '10:30', title: '검진' }, now, { past: true }).date, '11월 12일 목 10:30');
 });

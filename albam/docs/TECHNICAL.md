@@ -138,7 +138,7 @@ albam/
 │  ├─ home.js              카드(지난 시간·마지막 기록·바로 저장), 더 넣기 버튼, 오늘 할 일, 다가오는 일정
 │  ├─ entry.js             넣기·고치기 창(종류의 모양을 따름). checkForm()·buildEvent()·buildPatch() 는 순수 함수
 │  ├─ stats.js             통계 쪽: 주간 시간표, 날짜별 막대와 평균, 성장곡선. weekPattern()·summarize()·gapsByPeriod()·growthChart()·ageText() 는 순수 함수
-│  ├─ plan.js              할 일·일정 쪽: 할 일(한 번짜리 + 되풀이)과 가족 일정 넣기·고치기·끝냄. parseItems()·buildAppointment()·vaccineEvents()·todoSub() 는 순수 함수
+│  ├─ plan.js              할 일·일정 쪽: 할 일(한 번짜리 + 되풀이), 가족 일정 넣기·고치기·끝냄, 아이폰 캘린더 연결. parseItems()·buildAppointment()·vaccineEvents()·todoSub()·buildCalendar()·syncedText() 는 순수 함수
 │  ├─ settings.js          설정 쪽: 예방접종 일정표, 영유아 건강검진, 문구 모아 보기, 더 넣기 버튼, 로그아웃
 │  ├─ records.js           기록 쪽: 날짜 넘기기, 그날 합계, 줄을 누르면 고치기. describeRow()·daySummary() 는 순수 함수
 │  ├─ phrases.js           자주 쓰는 문구: 버튼 줄, 더하기·지우기 창. toggleMemo() 는 순수 함수
@@ -171,8 +171,10 @@ albam/
 │  ├─ 024_push.sql          새 기록 알림: 구독 표, care_events 트리거, care_push_*(). 설명은 docs/PUSH.md
 │  ├─ 025_watch_menu.sql    워치 메뉴를 서버가 내려준다 care_watch_menu() · care_watch_do()
 │  ├─ 028_todos.sql         할 일(한 번짜리 + 되풀이) care_todos · care_todo_log · care_todos() · care_set_todo() · care_done_todo() · care_cancel_todo()
+│  ├─ 029_calendar.sql      아이폰 캘린더 가져오기: care_calendars · care_calendar_events, care_upcoming()·care_appointments() 에 섞기. 설정은 docs/CALENDAR.md
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
+│  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)
 │  └─ queries/              SQL Editor 에서 돌려 보는 확인용 질의
 ├─ sprites/                도트 그림 원본 PNG + sprites.json
 ├─ fonts/                  프리텐다드 글꼴(한글 2,780자 판, 보통·굵게, SIL OFL 1.1)
@@ -371,6 +373,12 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - `care_done_todo(p_id, p_done default true)`: 끝냄 → `{"status": "done", "due_date": 다음 날짜}`. 한 번짜리를 또 끝내거나 되풀이를 같은 날 또 끝내면 `already`(두 기기에서 같이 눌러도 두 번 넘어가지 않는다). `p_done = false` 는 마지막으로 끝낸 것 하나를 되돌린다(`undone` / `not_done`).
 - `care_cancel_todo(p_id)`: 지우기(취소 표시만).
 - 다음 날짜(`care_todo_next`, 화면의 `nextDue` 와 같은 규칙): 매일은 이번 차례(밀렸으면 오늘) 다음 날, 요일은 다음으로 오는 그 요일, 매달은 다음으로 오는 그 날짜(31일이 없는 달은 말일), **며칠마다는 끝낸 날부터** 센다. 밀린 되풀이를 끝내도 밀린 횟수만큼 쌓이지 않고 한 번에 다음 차례로 간다.
+
+**아이폰 캘린더 가져오기**(029, [CALENDAR.md](CALENDAR.md)): 일정은 아이폰 캘린더에 넣고 알밤보드는 보기만 한다.
+- `care_calendars(name, url, synced_at, error)`: 연결한 공개 캘린더 주소. 주소를 아는 사람은 그 캘린더를 볼 수 있어서 **표를 직접 읽지 못하고** 함수로만 다룬다. `care_calendar_events(calendar_id, uid, on_date, end_date, at_time, title, place, note)`: 가져온 사본(가져올 때마다 통째로 바꾼다).
+- `care_calendars() → [{id, name, host, synced_at, error, count}]`(주소는 주지 않는다), `care_set_calendar({id?, name, url?})`(`webcal://` 은 `https://` 로, 고칠 때 url 을 비우면 그대로), `care_remove_calendar(id)`.
+- Edge Function `care-calendar`: 폰 화면이 로그인 토큰으로 부르면 `care_calendar_sources(force)`(가져온 지 15분 지난 것)의 주소를 읽어 `ics.js`로 오늘부터 180일 치를 펼치고 `care_calendar_store(id, events, error)`로 넣는다. DB 함수는 받은 토큰 그대로 부르므로 함수가 따로 열쇠를 갖지 않는다.
+- `care_upcoming()`·`care_appointments()`가 알밤보드 일정과 섞어 준다. 줄마다 `source`(`board`/`calendar`), `calendar`(캘린더 이름), `end_date`(여러 날)가 붙고, 가져온 것의 `id`는 `cal:…` 글자다(그래서 `id`는 uuid 가 아니라 글자로 다룬다). 진행 중인 여러 날 일정은 끝나는 날까지 따라온다(`days_left` 음수, 화면은 '오늘'로).
 
 **`care_timeline(p_days int default 3) → jsonb`** (005): 오늘 포함 최근 n일(1~7) 기록을 실제 시각 순으로. `[{id, kind, at, ended_at, ml, type}]`(type은 기저귀 종류). 그날 시작 전에 잠들어 그날 깬 잠도 들어간다.
 
@@ -666,7 +674,8 @@ flowchart TD
   - 다른 폰에서 바꾼 것은 화면으로 돌아올 때와 2분마다 다시 받는다(`TODO_POLL_MS`). 자정을 넘기면 기기 날짜로 '오늘'을 다시 잡는다.
   - **일정**: 설정 쪽에 있던 '다가오는 일정'을 옮겼다. 접종·검진만이 아니라 가족 일정을 다 넣는다(표·함수는 015·018 그대로). 넣기·고치기·지우기(두 번). `care_appointments(14)`로 받아서 지난 2주 안의 일정도 "3일 지남"으로 남아 있다. 이름에 '접종'이 들어가면 `kind = vaccine`.
   - **[맞았어요 · 기록으로 옮기기]**: 오늘이거나 지난 접종 일정에서 보인다. 항목 하나에 예방접종 기록 한 줄(`detail.vaccine`·`dose`·`memo`·`hospital`)을 넣고 일정을 닫는다. 시각은 일정의 시각, 없으면 오늘이면 지금·지난 날이면 오전 9시.
-  - 아직 없는 것: 거실 화면·보드에 띄우기, 할 일 알림, 맡은 사람, 여러 날 일정·되풀이 일정.
+  - **아이폰 캘린더**(029, [CALENDAR.md](CALENDAR.md)): [+ 캘린더 연결]로 공개 캘린더 주소를 넣으면 그 일정이 위 일정에 같이 보인다(줄 아래에 "가족 캘린더", 누르는 줄이 아니다). 연결한 캘린더 줄에는 "일정 12개 · 10분 전에 가져옴"이나 못 읽은 까닭. [지금 가져오기], 이름 고치기, [연결 끊기](두 번). 앱을 열 때·돌아올 때 서버에 가져오라고 시킨다(화면은 10분에 한 번, 서버는 15분에 한 번).
+  - 아직 없는 것: 할 일을 거실 화면·보드에 띄우기, 할 일 알림, 맡은 사람, 알밤보드에서 넣는 여러 날·되풀이 일정(그런 일정은 아이폰 캘린더에 넣는다).
 - **설정 쪽**(018, `m/settings.js`): 아래 탭 [설정]. 여기서 바꾼 것은 Supabase 에 들어가 모든 화면에 같이 적용된다. 연결돼 있을 때만 된다.
   - **자주 쓰는 문구**: 종류마다 한 줄, 누르면 더하기·지우기 창.
   - **더 넣기 버튼**: 종류마다 [▲][▼]로 순서, [보임]/[숨김]. `care_order_record_types(keys[])`·`care_show_record_type(key, show)`. 숨겨도 기록은 남고 목록·통계에는 나온다. 수유·기저귀·잠은 못 바꾼다.

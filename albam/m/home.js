@@ -118,7 +118,7 @@ export function setupHome(ctx) {
       const row = document.createElement('div');
       row.className = 'appt';
       const what = document.createElement('span');
-      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;
+      what.textContent = `${a.date} ${a.title}${a.all.length ? ` · ${a.all.join(', ')}` : ''}`;   // 아이폰 캘린더에서 가져온 일정도 같은 줄
       const left = document.createElement('span');
       left.className = 'left';
       left.textContent = a.left;

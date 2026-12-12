@@ -1153,4 +1153,84 @@ end $$;
 set request.jwt.claim.sub = '';
 reset role;
 
+-- ── 029: 아이폰 캘린더 일정 가져오기 ─────────────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; l jsonb; u jsonb; v_id uuid; v_before int; v_today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  v_before := jsonb_array_length(public.care_upcoming(50));
+  r := public.care_set_calendar('{"name":" 가족 ","url":"webcal://p12-caldav.icloud.com/published/2/abcDEF"}');
+  v_id := (r ->> 'id')::uuid;
+  l := public.care_calendars() -> 0;
+  perform pg_temp.check(l ->> 'name' = '가족' and l ->> 'host' = 'p12-caldav.icloud.com' and l ->> 'synced_at' is null and not l ? 'url', 'calendar: listed by host, without the address');
+  l := public.care_calendar_sources();
+  perform pg_temp.check(l -> 0 ->> 'url' = 'https://p12-caldav.icloud.com/published/2/abcDEF', 'calendar: webcal becomes https, never synced is a source');
+  r := public.care_calendar_store(v_id, jsonb_build_array(
+    jsonb_build_object('uid', 'a', 'on_date', v_today + 3, 'at_time', '10:30', 'title', '예방접종', 'place', '소아과'),
+    jsonb_build_object('uid', 'b', 'on_date', v_today - 1, 'end_date', v_today + 1, 'title', '할머니 댁'),
+    jsonb_build_object('uid', 'c', 'on_date', v_today - 5, 'title', '지난 일'),
+    jsonb_build_object('uid', 'd', 'title', '날짜 없음')));
+  perform pg_temp.check((r ->> 'count')::int = 3, 'calendar: stored, skipping events without a date');
+  perform pg_temp.check(jsonb_array_length(public.care_calendar_sources()) = 0, 'calendar: fresh calendar is not a source');
+  perform pg_temp.check(jsonb_array_length(public.care_calendar_sources(true)) = 1, 'calendar: force lists it anyway');
+  u := public.care_upcoming(50);
+  perform pg_temp.check(jsonb_array_length(u) = v_before + 2, 'calendar: upcoming gets its events, not the past one');
+  perform pg_temp.check(u -> 0 ->> 'title' = '할머니 댁' and (u -> 0 ->> 'days_left')::int = -1 and u -> 0 ->> 'end_date' = (v_today + 1)::text
+                        and u -> 0 ->> 'source' = 'calendar' and u -> 0 ->> 'calendar' = '가족' and u -> 0 ->> 'id' like 'cal:%', 'calendar: ongoing multi-day event comes first');
+  perform pg_temp.check((select x ->> 'kind' = 'vaccine' and x ->> 'at_time' = '10:30' and x ->> 'place' = '소아과' from jsonb_array_elements(u) x where x ->> 'title' = '예방접종' and x ->> 'source' = 'calendar'),
+                        'calendar: a vaccine event counts as a vaccine appointment');
+  perform pg_temp.check((select count(*) = 2 from jsonb_array_elements(public.care_appointments()) x where x ->> 'source' = 'calendar'), 'calendar: appointment list has them too');
+  perform pg_temp.check((select bool_and(x ->> 'source' = 'board' and x ->> 'calendar' is null) from jsonb_array_elements(u) x where x ->> 'id' not like 'cal:%'), 'calendar: board appointments are marked board');
+  -- 못 읽었으면 까닭만 적고 일정은 그대로
+  perform public.care_calendar_store(v_id, null, '주소에서 캘린더를 못 읽었어요');
+  l := public.care_calendars() -> 0;
+  perform pg_temp.check(l ->> 'error' = '주소에서 캘린더를 못 읽었어요' and (l ->> 'count')::int = 3, 'calendar: a failed fetch keeps the events');
+  -- 다시 가져오면 통째로 바뀐다
+  perform public.care_calendar_store(v_id, jsonb_build_array(jsonb_build_object('uid', 'a', 'on_date', v_today + 4, 'title', '예방접종')));
+  l := public.care_calendars() -> 0;
+  perform pg_temp.check(l ->> 'error' is null and (l ->> 'count')::int = 1, 'calendar: a new fetch replaces the events');
+  -- 이름만 고치면 주소·일정은 그대로, 주소를 바꾸면 일정을 치우고 다시 가져올 것으로
+  perform public.care_set_calendar(jsonb_build_object('id', v_id, 'name', '우리 집'));
+  l := public.care_calendars() -> 0;
+  perform pg_temp.check(l ->> 'name' = '우리 집' and (l ->> 'count')::int = 1 and l ->> 'synced_at' is not null, 'calendar: rename keeps address and events');
+  perform public.care_set_calendar(jsonb_build_object('id', v_id, 'name', '우리 집', 'url', 'https://example.com/other.ics'));
+  l := public.care_calendars() -> 0;
+  perform pg_temp.check(l ->> 'host' = 'example.com' and (l ->> 'count')::int = 0 and l ->> 'synced_at' is null, 'calendar: new address clears events and syncs again');
+  perform public.care_calendar_store(v_id, jsonb_build_array(jsonb_build_object('uid', 'a', 'on_date', v_today + 4, 'title', '예방접종')));
+  perform pg_temp.check(public.care_remove_calendar(v_id) ->> 'status' = 'removed', 'calendar: removed');
+  perform pg_temp.check(jsonb_array_length(public.care_calendars()) = 0 and jsonb_array_length(public.care_upcoming(50)) = v_before, 'calendar: removing takes its events away');
+  perform pg_temp.check(public.care_calendar_store(v_id, '[]') ->> 'status' = 'not_found', 'calendar: cannot store into a removed calendar');
+  begin
+    perform public.care_set_calendar('{"name":"x","url":"http://example.com/a.ics"}');
+    raise exception 'FAIL: non-https calendar accepted';
+  exception when sqlstate '22023' then raise notice 'ok - calendar address must be https or webcal';
+  end;
+  begin
+    perform public.care_set_calendar('{"name":"x"}');
+    raise exception 'FAIL: calendar without address accepted';
+  exception when sqlstate '22023' then raise notice 'ok - new calendar needs an address';
+  end;
+end $$;
+-- 주소는 표에서 직접 못 읽는다
+do $$ begin
+  perform 1 from public.care_calendars;
+  raise exception 'FAIL: calendar addresses readable from the table';
+exception when insufficient_privilege then raise notice 'ok - calendar table is not readable directly';
+end $$;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin
+  perform public.care_calendar_sources(true);
+  raise exception 'FAIL: outsider read calendar addresses';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot read calendar addresses';
+end $$;
+do $$ begin
+  perform public.care_calendar_store('11111111-1111-1111-1111-111111111111', '[]');
+  raise exception 'FAIL: outsider stored calendar events';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot store calendar events';
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'

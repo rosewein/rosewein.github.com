@@ -242,6 +242,7 @@ function main() {
     ctx.phrases.load();
     ctx.upcoming.load().then(render);
     plan.loadTodos();
+    plan.syncCalendars();
     ctx.push.sync();
   }
 
@@ -249,7 +250,8 @@ function main() {
   setInterval(render, TICK_MS);
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, cfg.pollSeconds * 1000);
   // 다른 폰에서 넣거나 끝낸 할 일: 화면으로 돌아올 때와 몇 분에 한 번 다시 받는다(창이 열려 있으면 건드리지 않는다)
-  const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) plan.loadTodos(); };
+  // 아이폰 캘린더에 넣은 새 일정도 그때 가져오게 한다(서버가 15분에 한 번만 읽는다)
+  const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) { plan.loadTodos(); plan.syncCalendars(); } };
   setInterval(reloadTodos, TODO_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); reloadTodos(); } });
   window.addEventListener('online', () => ctx.api.flush().then(refresh).catch(() => {}));

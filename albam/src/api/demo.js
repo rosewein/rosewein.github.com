@@ -75,6 +75,8 @@ class DemoServer {
   /** 할 일: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/028 을 흉내 낸다 */
   todos = null;
   todoLog = [];
+  /** 연결한 캘린더: 미리 보기라 진짜로 읽지는 않고, 연결하면 닷새 뒤 '가족 모임'(이틀 동안) 하나가 생긴다 */
+  calendars = [];
 
   constructor() {
     this.events = this.load() ?? sampleEvents();
@@ -83,6 +85,15 @@ class DemoServer {
 
   async signIn() {}
   signOut() { this.events = sampleEvents(); this.save(); }
+
+  /** Edge Function 흉내: 캘린더 가져오기는 가져온 때만 찍는다 */
+  async fn(name) {
+    if (!navigator.onLine) throw new NetworkError('offline (demo)');
+    if (name !== 'care-calendar') throw new Error(`unknown function ${name}`);
+    const fresh = this.calendars.filter((c) => !c.synced_at);
+    this.calendars = this.calendars.map((c) => ({ ...c, synced_at: new Date().toISOString(), count: 1 }));
+    return { synced: fresh.length, failed: 0 };
+  }
 
   async rpc(name, args = {}) {
     if (!navigator.onLine) throw new NetworkError('offline (demo)');
@@ -96,8 +107,8 @@ class DemoServer {
       case 'care_timeline': return this.timeline(args.p_days);
       case 'care_measures': return this.measures();
       case 'care_day': return this.day(args.p_day);
-      case 'care_upcoming': return this.upcoming();
-      case 'care_appointments': return this.upcoming();
+      case 'care_upcoming': return this.withCalendar(this.upcoming());
+      case 'care_appointments': return this.withCalendar(this.upcoming());
       case 'care_vaccines': {
         const ago = (days, text) => ({ id: `v-${days}-${text}`, at: minutesAgo(days * 1440), text, hospital: null });
         const sample = [ago(149, 'B형간염 1차'), ago(130, 'BCG'), ago(88, '헥사심 1차'), ago(88, '폐렴구균 1차'), ago(88, '로타텍 1차'), ago(46, 'RSV 항체 주사'), ago(25, '헥사심 2차'), ago(25, '폐렴구균 2차'), ago(25, '로타텍 2차')];
@@ -133,6 +144,19 @@ class DemoServer {
       }
       case 'care_remove_phrase':
         this.phrases = this.phrases.filter((p) => p.id !== args.p_id);
+        return { status: 'removed', id: args.p_id };
+      case 'care_calendars': return this.calendars.map(({ url, ...c }) => ({ ...c, host: url.replace(/^https:\/\/([^/:]+).*$/, '$1') }));
+      case 'care_set_calendar': {
+        const url = String(args.p.url || '').trim().replace(/^webcal:\/\//i, 'https://');
+        const old = this.calendars.find((c) => c.id === args.p.id);
+        if (!String(args.p.name || '').trim() || (url ? !/^https:\/\/\S+$/.test(url) : !old)) throw new Error('bad_calendar');
+        const id = old?.id || crypto.randomUUID();
+        const next = { id, name: args.p.name.trim(), url: url || old.url, synced_at: url && url !== old?.url ? null : old?.synced_at ?? null, error: null, count: url && url !== old?.url ? 0 : old?.count ?? 0 };
+        this.calendars = [...this.calendars.filter((c) => c.id !== id), next];
+        return { status: 'saved', id };
+      }
+      case 'care_remove_calendar':
+        this.calendars = this.calendars.filter((c) => c.id !== args.p_id);
         return { status: 'removed', id: args.p_id };
       case 'care_todos': return this.todoList();
       case 'care_set_todo': return this.setTodo(args.p);
@@ -202,6 +226,14 @@ class DemoServer {
     e.deleted_at = new Date().toISOString();
     this.save();
     return { status: 'cancelled', id };
+  }
+
+  /** 가져온 캘린더 일정을 섞는다(supabase/029 의 care_upcoming 흉내) */
+  withCalendar(list) {
+    const today = this.todayKey();
+    const mine = this.calendars.filter((c) => c.synced_at).map((c) => ({ id: `cal:${c.id}`, on_date: addDays(today, 5), end_date: addDays(today, 6), at_time: null, kind: 'appointment',
+      title: '가족 모임', place: '할머니 댁', items: [], note: null, days_left: 5, source: 'calendar', calendar: c.name }));
+    return [...list.map((a) => ({ source: 'board', calendar: null, end_date: null, ...a })), ...mine].sort((a, b) => a.on_date.localeCompare(b.on_date));
   }
 
   /** 다가오는 일정: 미리 보기라 20일 뒤 예방접종 하나(?demo&appt=2 처럼 남은 날을 바꿔 볼 수 있다) */

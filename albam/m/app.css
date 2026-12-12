@@ -210,6 +210,10 @@ body.light { --corrected: #3f5fae; }
 .seg.seven button { padding: 0; }
 .seg.seven button.on, #todoRepeat button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
+.rec.cal .body .hint, #calList .body .hint { display: block; }
+#calSync { align-self: flex-start; margin-top: 8px; }
+#calList { display: flex; flex-direction: column; }
+
 /* 설정 쪽 */
 .secHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .secHead h2 { margin: 0; }
