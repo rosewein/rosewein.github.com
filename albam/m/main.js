@@ -117,7 +117,11 @@ function main() {
     refreshing = true;
     try {
       const r = await ctx.api.getSummary();
+      // 재고는 기저귀(분유는 수유) 기록만큼 줄어든다. 워치·거실 화면에서 넣은 것도 마지막 기록이 바뀌면 바로 다시 받는다
+      const stockMark = (m) => `${m?.last_diaper?.id}|${m?.last_feed?.id}|${m?.last_feed?.ml}`;
+      const used = !!r.summary && !!state.summary && stockMark(r.summary) !== stockMark(state.summary);
       if (r.summary) state.summary = r.summary;
+      if (used && !document.querySelector('dialog[open]')) stock.load();
       if (!r.stale && r.summary?.server_time && r.summary._received_at) {
         const skew = new Date(r.summary.server_time).getTime() - r.summary._received_at;
         state.clockSkewMs = Math.abs(skew) < IGNORE_SKEW_MS ? 0 : skew;
@@ -160,7 +164,6 @@ function main() {
     if (view === 'records') records.reload();
     if (view === 'stats') stats.reload();
     if (view === 'settings') settings.show();
-    if (view === 'plan') stock.load();   // 기저귀를 넣으면 재고가 줄어든다
   }
 
   /** 기록 고치기(기록 쪽) */

@@ -1231,6 +1231,17 @@ async function phoneFlow(browser, base) {
   await page.waitForFunction(() => /\(D-45\)$/.test(document.querySelector('#stockDiaper .order').textContent));
   check(await noOverflow() && (await small()).length === 0, `재고: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
+  // 기저귀를 넣으면(다른 기기에서 넣은 것도 요약의 마지막 기저귀가 바뀌면) 재고를 바로 다시 받는다
+  await page.click('#tabs [data-view="home"]');
+  await page.click('[data-diaper="pee"]');
+  if (await page.isVisible('#confirm')) await page.click('#confirmYes');
+  await page.waitForFunction(() => document.querySelector('#stockDiaper .rec.stock.using')?.textContent === '맥스드라이 팬티쓰는 중103매›');
+  check(await text(page, '#stockDiaper .head') === '239매 · 29일분', `기저귀 기록 한 건에 쓰는 중인 것이 1매 줄어듦 (${await text(page, '#stockDiaper .head')})`);
+  // [취소]로 기록을 지우면 재고도 돌아온다
+  await page.click('#undoBtn');
+  await page.waitForFunction(() => document.querySelector('#stockDiaper .rec.stock.using')?.textContent === '맥스드라이 팬티쓰는 중104매›');
+  await page.waitForFunction(() => document.querySelector('#notice').hidden, null, { timeout: 10000 });
+  await page.click('#tabs [data-view="plan"]');
   // 되풀이를 끝내면 다음 날짜로 넘어가고 끝낸 것에 남는다. [취소]로 되돌린다
   await page.click('#todoList [aria-label="젖병 소독 끝냄"]');
   await page.waitForFunction(() => /^끝냈어요 · 젖병 소독 · 다음 \d+월 \d+일 .$/.test(document.querySelector('#noticeText').textContent));
