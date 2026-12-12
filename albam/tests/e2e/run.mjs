@@ -1271,15 +1271,23 @@ async function phoneFlow(browser, base) {
   await page.fill('#calUrl', 'webcal://p12-caldav.icloud.com/published/2/abcDEF');
   await page.click('#calForm button[type=submit]');
   await page.waitForFunction(() => document.querySelector('#noticeText').textContent === '캘린더를 가져왔어요');
-  check(/^가족 일정 1개 · (방금|1분 전에) 가져옴›$/.test(await text(page, '#calList')), `연결한 캘린더 (${await text(page, '#calList')})`);
-  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 1);
-  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . 가족 모임 · 할머니 댁가족 캘린더D-5$/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
+  check(/^가족 일정 2개 · (방금|1분 전에) 가져옴›$/.test(await text(page, '#calList')), `연결한 캘린더 (${await text(page, '#calList')})`);
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 2);
+  check(/^\d+월 \d+일 .~(\d+월 )?\d+일 . 가족 모임 · 할머니 댁가족 캘린더D-5/.test(await text(page, '#apptList')), `가져온 일정: 여러 날, 캘린더 이름 (${await text(page, '#apptList')})`);
   check(await page.$eval('#apptList .rec.cal', (r) => r.tagName) === 'DIV', '가져온 일정은 누르는 줄이 아님(아이폰 캘린더에서 고친다)');
+  // 캘린더의 접종 일정: 누르면 날짜·시간·백신이 채워진 창, 저장하면 알밤보드 일정과 한 줄로
+  check(/독감 2차 접종가족 캘린더 · 누르면 맞을 백신을 넣어요D-30›$/.test(await text(page, '#apptList')), `캘린더의 접종 일정 (${await text(page, '#apptList')})`);
+  await page.click('#apptList button.rec.cal');
+  check(await text(page, '#apptTitle') === '맞을 백신 넣기' && await page.inputValue('#apptItems') === '독감 2차' && await page.inputValue('#apptTime') === '10:00'
+    && await page.inputValue('#apptName') === '예방접종' && await page.inputValue('#apptDate') !== '', '맞을 백신 넣기 창: 날짜·시간·백신이 채워져 있음');
+  await page.click('#apptForm button[type=submit]');
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 1);
+  check(/10:00 예방접종 · 독감 2차D-30›$/.test(await text(page, '#apptList')), `저장하면 한 줄로 합쳐짐 (${await text(page, '#apptList')})`);
   check(await noOverflow() && (await small()).length === 0, `캘린더 연결 뒤: 안 넘치고 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await shot(page, 'phone-calendar');
   await page.click('#tabs [data-view="home"]');
-  await page.waitForFunction(() => /가족 모임D-5$/.test(document.querySelector('#upcomingList').textContent));
+  await page.waitForFunction(() => /가족 모임D-5/.test(document.querySelector('#upcomingList').textContent));
   check(true, '가져온 일정이 입력 쪽 다가오는 일정에도');
   // 이름만 고치기(주소는 비워 두면 그대로), 연결 끊기는 두 번
   await page.click('#tabs [data-view="plan"]');
@@ -1287,14 +1295,20 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#calTitle') === '캘린더 고치기' && await page.inputValue('#calUrl') === '' && /p12-caldav\.icloud\.com/.test(await page.getAttribute('#calUrl', 'placeholder')), '고치기 창은 주소를 보여 주지 않고 어디 것인지만');
   await page.fill('#calName', '우리 집');
   await page.click('#calForm button[type=submit]');
-  await page.waitForFunction(() => /^우리 집 일정 1개/.test(document.querySelector('#calList').textContent));
+  await page.waitForFunction(() => /^우리 집 일정 2개/.test(document.querySelector('#calList').textContent));
   check(true, '캘린더 이름만 고침');
   await page.click('#calList .rec');
   await page.click('#calDelete');
   check(await text(page, '#calDelete') === '한 번 더 누르면 끊어요', '연결 끊기 한 번: 다시 묻기');
   await page.click('#calDelete');
-  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0 && document.querySelectorAll('#calList .rec').length === 0);
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec.cal').length === 0 && document.querySelectorAll('#calList .rec').length === 0);
   check(true, '연결을 끊으면 가져온 일정도 사라짐');
+  // 넣어 둔 백신 일정은 알밤보드 것이라 남는다(시간도 같이 저장됐다). 뒤 시험을 위해 지운다
+  check(/^\d+월 \d+일 . 10:00 예방접종 · 독감 2차D-30›$/.test(await text(page, '#apptList')), `끊어도 알밤보드 일정은 남음 (${await text(page, '#apptList')})`);
+  await page.click('#apptList .rec');
+  await page.click('#apptDelete');
+  await page.click('#apptDelete');
+  await page.waitForFunction(() => document.querySelectorAll('#apptList .rec').length === 0);
   await page.click('#tabs [data-view="settings"]');
   await page.waitForFunction(() => document.querySelectorAll('#typeList .typeRow').length > 0);
   // 더 넣기 버튼: 터미타임 숨기기, 예방접종을 맨 위로
