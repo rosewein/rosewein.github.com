@@ -187,7 +187,7 @@ class DemoServer {
         const item = this.stockItems().find((i) => i.id === args.p_id);
         if (!item) return { status: 'not_found', id: args.p_id };
         if (item.state === 'using') return { status: 'already', id: args.p_id };
-        for (const old of this.stock.filter((i) => i.state === 'using')) {
+        for (const old of this.stock.filter((i) => i.kind === item.kind && i.state === 'using')) {
           old.moves.push({ id: crypto.randomUUID(), type: 'count', qty: Math.max(0, this.stockQty(old).qty), at: new Date().toISOString() });
           Object.assign(old, { state: 'waiting', used_from: null });
         }
@@ -356,26 +356,33 @@ class DemoServer {
     const count = item.moves.filter((m) => m.type === 'count').sort((a, b) => new Date(b.at) - new Date(a.at))[0];
     const added = item.moves.filter((m) => m.type === 'in' && (!count || m.at > count.at)).reduce((n, m) => n + m.qty, 0);
     const since = [count?.at, item.used_from].filter(Boolean).sort().pop() || '';
-    const used = item.state === 'using' ? this.live().filter((e) => e.kind === 'diaper' && new Date(e.occurred_at).toISOString() > since && new Date(e.occurred_at) <= new Date()).length : 0;
+    const after = item.state !== 'using' ? [] : this.live().filter((e) => new Date(e.occurred_at).toISOString() > since && new Date(e.occurred_at) <= new Date());
+    const used = item.kind === 'formula'
+      ? Math.round(after.filter((e) => e.kind === 'feed').reduce((n, e) => n + (e.amount_ml || 0), 0) / item.scoop_ml * item.scoop_g / item.pack_g * 100) / 100
+      : after.filter((e) => e.kind === 'diaper').length;
     return { qty: (count?.qty ?? 0) + added - used, counted_qty: count?.qty ?? 0, counted_at: count?.at ?? null, used };
   }
 
   stockList() {
-    const items = [...this.stockItems()].sort((a, b) => (a.size || '').localeCompare(b.size || '')).map((i) => {
+    const items = [...this.stockItems()].sort((a, b) => a.kind.localeCompare(b.kind) || (a.size || '').localeCompare(b.size || '')).map((i) => {
       const orders = i.moves.filter((m) => m.type === 'order').map(({ id, qty, at }) => ({ id, qty, at }));
-      return { id: i.id, kind: i.kind, name: i.name, size: i.size, state: i.state, ...this.stockQty(i), coming: orders.reduce((n, m) => n + m.qty, 0), orders };
+      const per = i.kind === 'formula' ? Math.round(i.pack_g / i.scoop_g * i.scoop_ml) : null;
+      return { id: i.id, kind: i.kind, name: i.name, size: i.size, state: i.state, ...this.stockQty(i), coming: orders.reduce((n, m) => n + m.qty, 0), orders, per, pack_g: i.pack_g ?? null, scoop_g: i.scoop_g ?? null };
     });
-    return { today: this.todayKey(), ...this.stockDays, rates: { diaper: 8 }, items };
+    return { today: this.todayKey(), ...this.stockDays, rates: { diaper: 8, formula: 900 }, items };
   }
 
   setStockItem(p) {
     const name = String(p.name || '').trim();
     if (!name) throw new Error('bad_stock');
     const old = this.stockItems().find((i) => i.id === p.id);
-    if (old) { Object.assign(old, { name, size: p.size || null }); return { status: 'saved', id: old.id }; }
+    const kind = p.kind || 'diaper';
+    const formula = kind === 'formula' ? { pack_g: p.pack_g, scoop_g: p.scoop_g, scoop_ml: p.scoop_ml } : {};
+    if (kind === 'formula' && !(p.pack_g > 0 && p.scoop_g > 0 && p.scoop_ml > 0)) throw new Error('bad_stock');
+    if (old) { Object.assign(old, { name, size: p.size || null, ...formula }); return { status: 'saved', id: old.id }; }
     const at = new Date().toISOString();
-    const first = !this.stock.some((i) => i.state === 'using');
-    const item = { id: crypto.randomUUID(), kind: 'diaper', name, size: p.size || null, state: first ? 'using' : 'waiting', used_from: first ? at : null, moves: [] };
+    const first = !this.stock.some((i) => i.kind === kind && i.state === 'using');
+    const item = { id: crypto.randomUUID(), kind, name, size: p.size || null, state: first ? 'using' : 'waiting', used_from: first ? at : null, moves: [], ...formula };
     if (p.qty != null) item.moves.push({ id: crypto.randomUUID(), type: 'count', qty: p.qty, at });
     if (p.coming) item.moves.push({ id: crypto.randomUUID(), type: 'order', qty: p.coming, at });
     this.stock.push(item);

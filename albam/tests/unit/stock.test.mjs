@@ -73,3 +73,23 @@ test('주문 기준', () => {
   assert.equal(buildStockDays({ lead: '', spare: '3' }).error, '0~30 사이의 날 수로 넣어 주세요');
   assert.equal(buildStockDays({ lead: '31', spare: '3' }).error, '0~30 사이의 날 수로 넣어 주세요');
 });
+
+test('분유: 통을 완성량으로 바꿔 하루 수유량으로 나눈다', () => {
+  const data = { today: '2026-12-12', lead_days: 2, spare_days: 3, rates: { diaper: 8, formula: 900 },
+    items: [...DATA.items, item({ id: 'f', kind: 'formula', name: '압타밀', size: '2단계', state: 'using', qty: 1.94, coming: 1, per: 5926 })] };
+  const s = summarize(data, 'formula');
+  assert.equal(s.total, 1.94);
+  assert.equal(s.daysLeft, 12);                 // 1.94통 × 5926ml ÷ 900ml
+  assert.equal(s.orderLeft, 14);                // 2.94통 → 19일, 배송 2 + 여유 3 을 뺀다
+  assert.deepEqual(summaryText(s, 'formula'), { head: '1.9통 · 12일분', sub: '하루 900ml(지난 7일) · 12월 24일 목쯤 다 써요', order: '오는 중 1통 · 주문은 12월 26일 토까지 (D-14)', due: false });
+  assert.equal(summarize(data).total, 169);     // 기저귀는 그대로
+  assert.equal(countedText({ kind: 'formula', counted_at: 'x', counted_qty: 2, used: 0.06 }, () => '2026-12-12'), '12월 12일 토에 2통으로 셈 · 그 뒤 0.1통 씀');
+});
+
+test('분유 칸 → 저장 내용', () => {
+  const f = { kind: 'formula', name: '압타밀', size: '2단계', scoop_ml: 100 / 3 };
+  assert.deepEqual(buildStockItem({ ...f, qty: '1.5', pack_g: '800', scoop_g: '4.5' }).p, { kind: 'formula', name: '압타밀', size: '2단계', pack_g: 800, scoop_g: 4.5, scoop_ml: 33.33, qty: 1.5 });
+  assert.equal(buildStockItem({ ...f, qty: '2', scoop_g: '4.5' }).error, '한 통이 몇 g인지 넣어 주세요');
+  assert.equal(buildStockItem({ ...f, qty: '2', pack_g: '800' }).error, '한 스푼이 몇 g인지 넣어 주세요(통에 적혀 있어요)');
+  assert.equal(buildStockItem({ name: '팬티', qty: '1.5' }).error, '수는 0~5000 사이로 넣어 주세요');   // 기저귀는 낱개로만
+});

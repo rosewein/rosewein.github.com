@@ -79,14 +79,10 @@
 
 <!-- 할 일·일정 쪽(m/plan.js): 할 일(한 번짜리 + 되풀이)과 가족 일정. 바꾼 것은 다른 폰에도 같이 보인다 -->
 <main id="viewPlan" hidden>
-  <!-- 재고(m/stock.js): 단계별 기저귀. 기록한 만큼 줄어들고, 며칠분인지·언제까지 주문할지 -->
+  <!-- 재고(m/stock.js): 기저귀(단계별)·분유. 기록한 만큼 줄어들고, 며칠분인지·언제까지 주문할지 -->
   <section>
-    <div class="secHead"><h2>기저귀 재고</h2><button class="btn small" id="stockAdd">+ 기저귀 넣기</button></div>
-    <button class="rec two" id="stockSum" aria-label="주문 기준 바꾸기" hidden>
-      <span class="body"><span class="val" id="stockHead"></span><span class="hint" id="stockSub"></span><span class="hint" id="stockOrder"></span></span>
-      <span class="go">›</span>
-    </button>
-    <div id="stockList"></div>
+    <div class="secHead"><h2>재고</h2><span class="row"><button class="btn small" id="stockAdd">+ 기저귀</button><button class="btn small" id="stockAddFormula">+ 분유</button></span></div>
+    <div id="stockKinds"></div>
     <div class="hint" id="stockEmpty">재고를 받는 중이에요</div>
   </section>
   <section>
@@ -306,18 +302,22 @@
   </form>
 </dialog>
 
-<!-- 기저귀 넣기·고치기(m/stock.js): 새로 넣을 때는 지금 있는 수·오는 중, 고칠 때는 다시 세기·들어옴·주문함 -->
+<!-- 재고 품목 넣기·고치기(m/stock.js): 새로 넣을 때는 지금 있는 수·오는 중, 고칠 때는 다시 세기·들어옴·주문함 -->
 <dialog id="stock">
   <form id="stockForm">
     <h2 id="stockTitle" tabindex="-1" autofocus></h2>
     <div class="hint" id="stockInfo" hidden></div>
     <div class="two">
-      <label class="field"><span>이름</span><input type="text" id="stockName" maxlength="40" autocomplete="off" placeholder="예: 맥스드라이 팬티"></label>
-      <label class="field"><span>단계</span><input type="text" id="stockSize" maxlength="10" autocomplete="off" placeholder="예: 4단계"></label>
+      <label class="field"><span>이름</span><input type="text" id="stockName" maxlength="40" autocomplete="off" placeholder=""></label>
+      <label class="field"><span>단계</span><input type="text" id="stockSize" maxlength="10" autocomplete="off" placeholder=""></label>
+    </div>
+    <div class="two" id="stockFormulaFields" hidden>
+      <label class="field"><span>한 통(g)</span><input type="number" id="stockPack" inputmode="decimal" min="1" max="5000" step="any" placeholder="예: 800"></label>
+      <label class="field"><span>한 스푼(g)</span><input type="number" id="stockScoop" inputmode="decimal" min="0.1" max="100" step="any" placeholder="통에 적혀 있어요"></label>
     </div>
     <div class="two" id="stockNewFields">
-      <label class="field"><span>지금 있는 수(매)</span><input type="number" id="stockNow" inputmode="numeric" min="0" max="5000" step="1"></label>
-      <label class="field"><span>오는 중(매, 없으면 비움)</span><input type="number" id="stockComing" inputmode="numeric" min="0" max="5000" step="1"></label>
+      <label class="field"><span id="stockNowLabel">지금 있는 수(매)</span><input type="number" id="stockNow" inputmode="decimal" min="0" max="5000" step="any"></label>
+      <label class="field"><span id="stockComingLabel">오는 중(매, 없으면 비움)</span><input type="number" id="stockComing" inputmode="decimal" min="0" max="5000" step="any"></label>
     </div>
     <div id="stockEditFields" hidden>
       <div class="seg" id="stockMove">
@@ -325,7 +325,7 @@
         <button type="button" data-move="in">들어옴</button>
         <button type="button" data-move="order">주문함</button>
       </div>
-      <label class="field"><span id="stockQtyLabel">지금 있는 수(매)</span><input type="number" id="stockQty" inputmode="numeric" min="0" max="5000" step="1" placeholder="비우면 이름·단계만 고쳐요"></label>
+      <label class="field"><span id="stockQtyLabel">지금 있는 수(매)</span><input type="number" id="stockQty" inputmode="decimal" min="0" max="5000" step="any" placeholder="비우면 이름·단계만 고쳐요"></label>
     </div>
     <div class="hint warn" id="stockMsg"></div>
     <button type="button" class="btn main" id="stockArrive" hidden></button>

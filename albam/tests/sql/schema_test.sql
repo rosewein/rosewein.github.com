@@ -1312,9 +1312,9 @@ begin
   execute item into a using l, v_a; execute item into b using l, v_b; execute item into c using l, v_c;
   perform pg_temp.check(l ->> 'today' = v_today::text and (l ->> 'lead_days')::int = 2 and (l ->> 'spare_days')::int = 3
                         and (l -> 'rates' ->> 'diaper')::numeric = v_rate, 'stock: today, order days, daily rate of the last 7 days');
-  perform pg_temp.check(a ->> 'name' = '맥스드라이 밴드' and a ->> 'state' = 'using' and (a ->> 'qty')::int = 65 and b ->> 'state' = 'waiting' and (b ->> 'qty')::int = 104,
+  perform pg_temp.check(a ->> 'name' = '맥스드라이 밴드' and a ->> 'state' = 'using' and (a ->> 'qty')::numeric = 65 and b ->> 'state' = 'waiting' and (b ->> 'qty')::numeric = 104,
                         'stock: first item is in use, the next waits');
-  perform pg_temp.check((c ->> 'qty')::int = 0 and (c ->> 'coming')::int = 216 and jsonb_array_length(c -> 'orders') = 1, 'stock: ordered is coming, not in stock');
+  perform pg_temp.check((c ->> 'qty')::numeric = 0 and (c ->> 'coming')::numeric = 216 and jsonb_array_length(c -> 'orders') = 1, 'stock: ordered is coming, not in stock');
   perform pg_temp.check(l -> 'items' -> 0 ->> 'id' = v_a::text, 'stock: sorted by size');
 
   -- 기저귀 기록 둘: 쓰는 중인 것만 줄어든다. 쓰기 시작하기 전의 기록·지운 기록·다른 종류는 세지 않는다
@@ -1335,29 +1335,29 @@ begin
   perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 100, 'force', true));
   l := public.care_stock();
   execute item into a using l, v_a; execute item into b using l, v_b;
-  perform pg_temp.check((a ->> 'qty')::int = 63 and (a ->> 'used')::int = 2 and (a ->> 'counted_qty')::int = 65 and (b ->> 'qty')::int = 104,
+  perform pg_temp.check((a ->> 'qty')::numeric = 63 and (a ->> 'used')::numeric = 2 and (a ->> 'counted_qty')::numeric = 65 and (b ->> 'qty')::numeric = 104,
                         'stock: diaper records reduce only the item in use');
   perform public.care_cancel_event((r ->> 'id')::uuid);
   execute item into a using public.care_stock(), v_a;
-  perform pg_temp.check((a ->> 'qty')::int = 64, 'stock: a cancelled record comes back');
+  perform pg_temp.check((a ->> 'qty')::numeric = 64, 'stock: a cancelled record comes back');
 
   -- 들어옴은 더하고, 다시 세면 그때부터 새로
   perform public.care_stock_move(jsonb_build_object('item_id', v_a, 'type', 'in', 'qty', 30));
   execute item into a using public.care_stock(), v_a;
-  perform pg_temp.check((a ->> 'qty')::int = 94, 'stock: in adds');
+  perform pg_temp.check((a ->> 'qty')::numeric = 94, 'stock: in adds');
   perform public.care_stock_move(jsonb_build_object('item_id', v_a, 'type', 'count', 'qty', 60));
   execute item into a using public.care_stock(), v_a;
-  perform pg_temp.check((a ->> 'qty')::int = 60 and (a ->> 'used')::int = 0, 'stock: counting again starts over');
+  perform pg_temp.check((a ->> 'qty')::numeric = 60 and (a ->> 'used')::numeric = 0, 'stock: counting again starts over');
 
   -- 도착: 오는 중 → 재고, 되돌리기
   v_order := (public.care_stock() -> 'items' -> 2 -> 'orders' -> 0 ->> 'id')::uuid;
   perform pg_temp.check(public.care_stock_arrive(v_order) ->> 'status' = 'arrived', 'stock: arrive');
   execute item into c using public.care_stock(), v_c;
-  perform pg_temp.check((c ->> 'qty')::int = 216 and (c ->> 'coming')::int = 0, 'stock: arrived order is in stock');
+  perform pg_temp.check((c ->> 'qty')::numeric = 216 and (c ->> 'coming')::numeric = 0, 'stock: arrived order is in stock');
   perform pg_temp.check(public.care_stock_arrive(v_order) ->> 'status' = 'not_found', 'stock: arrive twice does nothing');
   perform pg_temp.check(public.care_stock_arrive(v_order, false) ->> 'status' = 'undone', 'stock: undo arrive');
   execute item into c using public.care_stock(), v_c;
-  perform pg_temp.check((c ->> 'qty')::int = 0 and (c ->> 'coming')::int = 216, 'stock: undone order is coming again');
+  perform pg_temp.check((c ->> 'qty')::numeric = 0 and (c ->> 'coming')::numeric = 216, 'stock: undone order is coming again');
 
   -- 바꿔 쓰기: 쓰던 것은 남은 수로 굳고, 새것에서 줄어든다
   perform pg_temp.check(public.care_use_stock_item(v_b) ->> 'status' = 'using' and public.care_use_stock_item(v_b) ->> 'status' = 'already', 'stock: switch');
@@ -1374,14 +1374,14 @@ begin
   perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'force', true));
   l := public.care_stock();
   execute item into a using l, v_a; execute item into b using l, v_b;
-  perform pg_temp.check(a ->> 'state' = 'waiting' and (a ->> 'qty')::int = 60 and b ->> 'state' = 'using' and (b ->> 'qty')::int = 103,
+  perform pg_temp.check(a ->> 'state' = 'waiting' and (a ->> 'qty')::numeric = 60 and b ->> 'state' = 'using' and (b ->> 'qty')::numeric = 103,
                         'stock: after the switch the new item is reduced');
   perform pg_temp.check((select count(*) from public.care_stock_items where state = 'using' and deleted_at is null) = 1, 'stock: one item in use');
 
   -- 고치기·주문 기준·지우기·잘못된 입력
   perform public.care_set_stock_item(jsonb_build_object('id', v_b, 'name', '맥스드라이 팬티 남아', 'size', '4단계'));
   execute item into b using public.care_stock(), v_b;
-  perform pg_temp.check(b ->> 'name' = '맥스드라이 팬티 남아' and b ->> 'state' = 'using' and (b ->> 'qty')::int = 103, 'stock: rename keeps state and count');
+  perform pg_temp.check(b ->> 'name' = '맥스드라이 팬티 남아' and b ->> 'state' = 'using' and (b ->> 'qty')::numeric = 103, 'stock: rename keeps state and count');
   perform public.care_set_stock_days(1, 5);
   l := public.care_stock();
   perform pg_temp.check((l ->> 'lead_days')::int = 1 and (l ->> 'spare_days')::int = 5, 'stock: order days saved');
@@ -1401,6 +1401,29 @@ begin
   end;
   perform public.care_cancel_stock_item(v_a);
   perform public.care_cancel_stock_item(v_b);
+  -- 분유: 통·스푼 무게가 있어야 넣는다. 800g 통, 4.5g 스푼, 스푼의 완성량 33.3ml → 한 통에 5920ml
+  begin
+    perform public.care_set_stock_item('{"kind":"formula","name":"압타밀","qty":2}');
+    raise exception 'FAIL: formula without pack';
+  exception when invalid_parameter_value then raise notice 'ok - stock: formula needs pack and scoop';
+  end;
+  perform public.care_set_stock_item('{"kind":"formula","name":"압타밀","size":"2단계","qty":2,"coming":1.5,"pack_g":800,"scoop_g":4.5,"scoop_ml":33.3}');
+  l := public.care_stock();
+  a := l -> 'items' -> 0;
+  perform pg_temp.check(jsonb_array_length(l -> 'items') = 1 and a ->> 'kind' = 'formula' and a ->> 'state' = 'using' and (a ->> 'qty')::numeric = 2
+                        and (a ->> 'coming')::numeric = 1.5 and (a ->> 'per')::numeric = 5920 and (l -> 'rates' ->> 'formula') is not null,
+                        'stock: formula item is in use next to diapers, one can makes 5920ml');
+end $$;
+do $$
+declare a jsonb;
+begin
+  -- 수유 592ml = 0.1통. 모유·유축 수유와 기저귀는 세지 않는다
+  perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 592, 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'feed', 'amount_ml', 100, 'detail', '{"method":"pumped"}'::jsonb, 'force', true));
+  perform public.care_add_event(jsonb_build_object('kind', 'diaper', 'detail', '{"type":"pee"}'::jsonb, 'force', true));
+  a := public.care_stock() -> 'items' -> 0;
+  perform pg_temp.check((a ->> 'qty')::numeric = 1.9 and (a ->> 'used')::numeric = 0.1, 'stock: formula feeds reduce cans, pumped milk does not');
+  perform public.care_cancel_stock_item((a ->> 'id')::uuid);
 end $$;
 set request.jwt.claim.sub = '';
 reset role;
