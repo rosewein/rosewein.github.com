@@ -1,0 +1,194 @@
+// 알밤보드 Edge Function albam-mcp: Claude 커넥터(MCP 서버)
+//
+// Claude 가 이지·준희의 알밤보드 로그인(OAuth)으로 받은 토큰을 들고 부른다.
+//   1. 토큰이 없으면 401 + 'resource_metadata' 주소를 돌려준다. Claude 는 그 주소에서 로그인 서버(Supabase Auth)를 찾는다.
+//   2. 토큰은 Supabase Auth 로 확인하고, 허용한 클라이언트(ALBAM_CLIENT_ID)가 받은 토큰인지 본다.
+//   3. 동작은 디비의 care_agent_* 함수만 부른다. 그 함수가 사람별 단계(읽기/쓰기/지우기)를 다시 확인한다.
+// 올릴 때 verify_jwt 는 끈다(토큰 없는 첫 요청에 우리가 직접 401 을 돌려줘야 해서). 토큰 확인은 아래 verify() 가 한다.
+// 비밀값: ALBAM_CLIENT_ID (Supabase 에 Claude 를 OAuth 클라이언트로 등록하고 받은 client_id)
+
+import { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { z } from 'npm:zod@4';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const API_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const CLIENT_ID = Deno.env.get('ALBAM_CLIENT_ID') ?? '';
+const FN = 'albam-mcp';
+const PUBLIC_BASE = (Deno.env.get('ALBAM_PUBLIC_URL') ?? SUPABASE_URL).replace(/\/$/, '');
+const MCP_URL = `${PUBLIC_BASE}/functions/v1/${FN}`;            // Claude 에 넣는 주소와 글자까지 같아야 한다
+const PRM_URL = `${MCP_URL}/.well-known/oauth-protected-resource`;
+const ISSUER = `${SUPABASE_URL.replace(/\/$/, '')}/auth/v1`;
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, content-type, mcp-session-id, mcp-protocol-version, last-event-id',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Expose-Headers': 'mcp-session-id, www-authenticate',
+};
+
+function unauthorized(error?: string) {
+  const extra = error ? `, error="${error}"` : '';
+  return new Response(JSON.stringify({ error: error ?? 'unauthorized' }), {
+    status: 401,
+    headers: { ...CORS, 'Content-Type': 'application/json', 'WWW-Authenticate': `Bearer resource_metadata="${PRM_URL}"${extra}` },
+  });
+}
+
+async function verify(token: string): Promise<{ ok: true; db: SupabaseClient } | { ok: false; res: Response }> {
+  const auth = createClient(SUPABASE_URL, API_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await auth.auth.getClaims(token);
+  if (error || !data?.claims?.sub) return { ok: false, res: unauthorized('invalid_token') };
+  if (!CLIENT_ID || data.claims.client_id !== CLIENT_ID) {
+    return { ok: false, res: new Response(JSON.stringify({ error: 'wrong_client' }), { status: 403, headers: { ...CORS, 'Content-Type': 'application/json' } }) };
+  }
+  // 이 사람 토큰으로 디비를 부른다: 디비 함수 안에서 auth.uid() 가 이지·준희가 되고 client_id 도 확인된다
+  const db = createClient(SUPABASE_URL, API_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  return { ok: true, db };
+}
+
+const MESSAGES: Record<string, string> = {
+  not_agent: '이 계정은 알밤보드 Claude 연결이 허용되어 있지 않아요.',
+  need_write: '이 계정은 알밤보드를 읽기만 할 수 있어요. 할 일을 넣거나 완료하려면 쓰기 단계가 필요해요.',
+  need_delete: '이 계정은 할 일을 지울 수 없어요.',
+  bad_todo: '할 일 내용이 맞지 않아요. 제목은 1~60자이고, 반복 설정이 올바른지 확인해 주세요.',
+  no_id_on_add: '새 할 일을 넣을 때는 id 를 주지 않아요.',
+};
+
+function text(value: unknown, isError = false) {
+  return { content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }], isError };
+}
+
+async function call(db: SupabaseClient, fn: string, args: Record<string, unknown>) {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) {
+    const key = Object.keys(MESSAGES).find((k) => error.message?.includes(k));
+    console.error(fn, error.code, error.message);
+    return text(key ? MESSAGES[key] : `알밤보드 디비 오류: ${error.message}`, true);
+  }
+  return text(data);
+}
+
+type AddArgs = {
+  title: string; due_date?: string; note?: string; repeat?: 'daily' | 'weekly' | 'every' | 'monthly';
+  repeat_days?: number[]; repeat_every?: number; force?: boolean;
+};
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+
+function buildServer(db: SupabaseClient) {
+  const server = new McpServer(
+    { name: 'albam-board', version: '0.1.0' },
+    {
+      instructions:
+        '알밤보드는 이지·준희 가족의 할 일 보드다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
+        '할 일을 넣기 전에 사용자가 말한 그대로의 짧은 제목을 쓴다(예: "분유 사기"). ' +
+        '완료·취소는 먼저 albam_find_todos 로 id 를 찾고, 후보가 둘 이상이면 사용자에게 어느 것인지 묻는다. ' +
+        '"이미 샀다"처럼 끝난 일을 말하면, 같은 할 일이 있으면 완료 처리하고 메모에 수량 등을 적는다.',
+    },
+  );
+
+  server.registerTool('albam_today', {
+    title: '오늘 할 일과 일정',
+    description: '오늘(또는 며칠 뒤까지)의 알밤보드 할 일과 일정(병원·예방접종·가족 일정 등)을 본다. 날짜가 지난 할 일도 함께 나온다.',
+    inputSchema: { days: z.number().int().min(1).max(7).optional().describe('오늘부터 며칠까지 볼지. 기본 1(오늘만)') },
+    annotations: { readOnlyHint: true },
+  }, async ({ days }: { days?: number }) => call(db, 'care_agent_today', { p_days: days ?? 1 }));
+
+  server.registerTool('albam_list_todos', {
+    title: '할 일 전체 목록',
+    description: '알밤보드의 할 일 전체 목록을 본다(지운 것 제외, 끝낸 일회성 할 일은 7일까지 보임).',
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, async () => call(db, 'care_agent_list_todos', {}));
+
+  server.registerTool('albam_find_todos', {
+    title: '할 일 찾기',
+    description: '제목 일부로 할 일을 찾는다(띄어쓰기·대소문자 무시, 최근 30일 안에 끝낸 것까지, 10개까지). 완료·취소 전에 id 를 고를 때 쓴다.',
+    inputSchema: { query: z.string().min(1).max(60).describe('찾을 말. 예: 분유') },
+    annotations: { readOnlyHint: true },
+  }, async ({ query }: { query: string }) => call(db, 'care_agent_find_todos', { p_query: query }));
+
+  server.registerTool('albam_add_todo', {
+    title: '할 일 넣기',
+    description:
+      '알밤보드에 할 일을 하나 넣는다. 결과 status: saved(넣음), duplicate(같은 제목의 열린 할 일이 이미 있음 — 사용자에게 확인한 뒤에만 force:true 로 다시 부른다), ' +
+      'past_date(지난 날짜라 넣지 않음 — 사용자에게 날짜를 다시 묻는다).',
+    inputSchema: {
+      title: z.string().min(1).max(60).describe('짧은 제목. 예: 분유 사기'),
+      due_date: dateStr.optional().describe('할 날짜(YYYY-MM-DD, 한국 시간). 없으면 날짜 없는 할 일'),
+      note: z.string().max(200).optional().describe('메모. 예: 3통'),
+      repeat: z.enum(['daily', 'weekly', 'every', 'monthly']).optional().describe('반복: 매일/매주/며칠마다/매달'),
+      repeat_days: z.array(z.number().int().min(0).max(31)).optional().describe('weekly 면 요일(0=일~6=토), monthly 면 날짜 하나'),
+      repeat_every: z.number().int().min(2).max(365).optional().describe('every 일 때 며칠마다'),
+      force: z.boolean().optional().describe('duplicate 가 나온 뒤 사용자가 그래도 넣으라고 했을 때만 true'),
+    },
+  }, async (args: AddArgs) => {
+    const p: Record<string, unknown> = { title: args.title };
+    for (const k of ['due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force'] as const) {
+      if (args[k] !== undefined) p[k] = args[k];
+    }
+    return call(db, 'care_agent_add_todo', { p });
+  });
+
+  server.registerTool('albam_complete_todo', {
+    title: '할 일 완료',
+    description: 'id 로 할 일을 완료 처리한다(반복 할 일은 다음 날짜로 넘어감). undo:true 면 마지막 완료를 되돌린다. 메모는 완료 기록에 남는다(예: "3통 삼").',
+    inputSchema: {
+      id: z.string().uuid(),
+      note: z.string().max(200).optional(),
+      undo: z.boolean().optional(),
+    },
+  }, async ({ id, note, undo }: { id: string; note?: string; undo?: boolean }) => call(db, 'care_agent_done_todo', { p_id: id, p_note: note ?? null, p_undo: undo ?? false }));
+
+  server.registerTool('albam_cancel_todo', {
+    title: '할 일 지우기',
+    description: 'id 로 할 일을 지운다(보드에서 사라짐). 사용자가 지우라고 분명히 말했을 때만 쓴다.',
+    inputSchema: { id: z.string().uuid() },
+    annotations: { destructiveHint: true },
+  }, async ({ id }: { id: string }) => call(db, 'care_agent_cancel_todo', { p_id: id }));
+
+  return server;
+}
+
+Deno.serve(async (req) => {
+  const path = new URL(req.url).pathname;
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+
+  // 보호된 자원 메타데이터(RFC 9728): 토큰 없이 읽힌다
+  if (req.method === 'GET' && path.endsWith('/.well-known/oauth-protected-resource')) {
+    return Response.json({
+      resource: MCP_URL,
+      authorization_servers: [ISSUER],
+      bearer_methods_supported: ['header'],
+      scopes_supported: ['email'],
+      resource_name: '알밤보드',
+    }, { headers: CORS });
+  }
+
+  const auth = req.headers.get('authorization') ?? '';
+  const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return unauthorized();
+
+  let checked;
+  try {
+    checked = await verify(token);
+  } catch (e) {
+    console.error('verify failed', String(e));
+    return unauthorized('invalid_token');
+  }
+  if (!checked.ok) return checked.res;
+
+  // 요청마다 새로 만든다(세션을 서버에 두지 않음)
+  const server = buildServer(checked.db);
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await server.connect(transport);
+  const res = await transport.handleRequest(req);
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+});
