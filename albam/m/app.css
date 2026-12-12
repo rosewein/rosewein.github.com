@@ -318,5 +318,5 @@ dialog p { margin: 12px 0; }
 .glanceNow { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text); opacity: .6; pointer-events: none; }
 .glanceAxis { margin-top: 0; }
 .glanceTicks { position: relative; flex: 1; height: 16px; font-size: 11px; color: var(--dim); }
-.glanceTicks span { position: absolute; transform: translateX(-50%); }
+.glanceTicks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .glanceTicks span:first-child { transform: none; } .glanceTicks span:last-child { transform: translateX(-100%); }
