@@ -6,7 +6,7 @@
 // 접종 여부를 판단하는 도구가 아니라 "언제 무엇이 남았나"를 보는 메모다. 실제 접종은 병원 안내를 따른다.
 //
 //   vaccineStatus({ birth: '2026-06-18', sex: 'boy', records, appointments, now })
-//   → [{ period: '6개월', rows: [{ name: 'B형간염', dose: 3, of: 3, status: 'booked', date: '2026-12-22', … }] }, …]
+//   → [{ period: '6개월', rows: [{ name: 'B형간염', dose: 3, of: 3, status: 'booked', date: '2026-12-22', product: '헥사심', … }] }, …]
 
 const DAY_MS = 86400000;
 
@@ -66,6 +66,15 @@ export function addMonths(birth, n) {
   return new Date(b.getFullYear(), b.getMonth() + n, Math.min(b.getDate(), last));
 }
 
+/**
+ * 맞은(맞을) 백신의 상품명: 기록 글에서 "n차"를 뗀 것. 표의 줄 이름에 이미 있는 말("B형간염", "로타텍")이면 빈 글.
+ * 표가 질병별이라 "폐렴구균 1차"만으로는 무엇을 맞았는지(프리베나20·박스뉴반스 …) 알 수 없어서 옆에 보여 준다
+ */
+export function productOf(row, text) {
+  const name = String(text || '').replace(/\s*\d+\s*차\s*$/, '').trim();
+  return name && !row.name.toLowerCase().includes(name.toLowerCase()) ? name : '';
+}
+
 /** 로타·일본뇌염처럼 둘 중 하나를 고르는 줄: 기록이 있는 쪽, 없으면 앞의 것(로타텍·불활성화) */
 function chosen(rows, counts) {
   return rows.filter((r) => {
@@ -102,14 +111,17 @@ export function vaccineStatus({ birth, sex = null, records = [], appointments = 
     row.doses.forEach((p, i) => {
       const from = addMonths(birth, p.from);
       const to = addMonths(birth, p.to);
-      let status; let date = null;
-      if (done[i]) { status = 'done'; date = keyOf(new Date(done[i].at)); }
-      else if (booked[i - done.length]) { status = 'booked'; date = booked[i - done.length].on_date; }
+      let status; let date = null; let product = '';
+      if (done[i]) { status = 'done'; date = keyOf(new Date(done[i].at)); product = productOf(row, done[i].text); }
+      else if (booked[i - done.length]) {
+        const a = booked[i - done.length];
+        status = 'booked'; date = a.on_date; product = productOf(row, textsOf(a).find((t) => matches(row, t)));
+      }
       else if (today >= to) status = 'overdue';
       else if (today >= from) status = 'due';
       else status = 'later';
       if (status !== 'later') tally[status] += 1;
-      out.push({ key: row.key, name: row.name, dose: i + 1, of: row.doses.length, period: p.label, fromMonths: p.from, from: keyOf(from), until: keyOf(new Date(to - DAY_MS)), status, date, note: row.note || '' });
+      out.push({ key: row.key, name: row.name, dose: i + 1, of: row.doses.length, period: p.label, fromMonths: p.from, from: keyOf(from), until: keyOf(new Date(to - DAY_MS)), status, date, product, note: row.note || '' });
     });
   }
   // 표의 칸 차례(시작 개월 → 표에 적힌 차례)로 묶는다

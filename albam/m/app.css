@@ -202,6 +202,7 @@ body.light { --corrected: #3f5fae; }
 /* 예방접종 일정표: 시기마다 묶고, 줄 끝에 상태 */
 .vaxPeriod { padding: 8px 0 2px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
 .vaxRow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 0; }
+.vaxRow .prod { display: block; font-size: 12px; color: var(--dim); }
 .vaxRow .st { white-space: nowrap; font-size: 13px; color: var(--dim); }
 .vaxRow.done .st { color: var(--ok); }
 .vaxRow.booked .st { color: var(--accent); font-weight: 600; }

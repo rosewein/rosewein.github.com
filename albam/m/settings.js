@@ -169,7 +169,10 @@ export function setupSettings(ctx) {
       nodes.push(head);
       for (const r of p.rows) {
         const row = el('div', `vaxRow ${r.status}`);
-        row.append(el('span', '', `${r.name}${r.of > 1 ? ` ${r.dose}차` : ''}`), el('span', 'st', statusText(r)));
+        // 표는 질병별이라, 맞은(맞을) 백신의 상품명을 이름 아래 작게 보인다: "폐렴구균 1차" / "프리베나20"
+        const name = el('span', '', `${r.name}${r.of > 1 ? ` ${r.dose}차` : ''}`);
+        if (r.product) name.append(el('span', 'prod', r.product));
+        row.append(name, el('span', 'st', statusText(r)));
         nodes.push(row);
       }
     }
