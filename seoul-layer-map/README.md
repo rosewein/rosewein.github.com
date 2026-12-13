@@ -4,6 +4,8 @@
 
 **지도 보기: <https://rosewein.github.io/seoul-layer-map/>**
 
+**3D로 보기(시공간 큐브): <https://rosewein.github.io/seoul-layer-map/cube/>** — 바닥에 지금 서울 지도를 깔고 높이를 연도로 써서, 전차·철도·지하철 구간을 개통한 해부터 없어진 해까지 벽으로 세운 페이지입니다. 재생을 누르면 1899년부터 2026년까지 쌓여 올라갑니다. 자료는 이 지도와 같습니다.
+
 연도 띠를 움직이거나 재생 단추(0.5×·1×·2×·4×)를 누르면 해마다 바뀐 모습이 나옵니다. 그 해에 일어난 일은 연도 아래에 작게 뜨고, 지도를 확대하면 역 이름이 나옵니다. 선이나 땅, 정류장을 누르면 개통일·편입 연도·지나는 노선이 나옵니다. 화면 위쪽 탭으로 지도·연표·표와 자료·땅값과 건물·읽는 법을 오가고, 연표에서 시기나 항목, 10년 단위를 누르면 그 해 지도로 돌아갑니다. 주소 끝에 연도를 붙이면(예: `#1965`) 그 해가 바로 열립니다. 자세한 작성 방법과 한계는 「읽는 법」 탭에 적어 두었습니다.
 
 ## 레이어 구성
@@ -121,7 +123,7 @@
 
 ## 이 저장소의 이용 조건
 
-- **코드**(`index.html`의 스타일·스크립트, `src/`의 스크립트): MIT License ([LICENSE](LICENSE))
+- **코드**(`index.html`의 스타일·스크립트, `src/`의 스크립트): MIT License ([LICENSE](LICENSE)). 시공간 큐브(`cube/`)는 three.js(MIT License, © three.js authors)를 jsdelivr에서 불러 씁니다.
 - **글꼴**(`fonts/`): Hahmlet(© 2020 The Hahmlet Project Authors)과 IBM Plex Sans KR·IBM Plex Mono(© 2017 IBM Corp., 예약된 글꼴 이름 "Plex"), 모두 [SIL Open Font License 1.1](fonts/OFL-IBM-Plex.txt)입니다. 원본은 [google/fonts](https://github.com/google/fonts)의 TTF이고, 이 페이지에 쓰는 글자만 남겼습니다. 글자를 덜어 낸 것은 라이선스상 수정본이라 예약된 이름을 쓸 수 없으므로 IBM Plex는 글꼴 안의 이름을 SLM Sans KR·SLM Mono로 바꿨습니다(SLM = seoul-layer-map). 라이선스 원문은 `fonts/OFL-Hahmlet.txt`, `fonts/OFL-IBM-Plex.txt`에 있습니다.
 - **데이터**(`data/`, `index.html` 안의 `DATA`): 위 표의 출처별 조건을 따릅니다. 나무위키에서 온 자료가 들어 있는 부분은 CC BY-NC-SA 2.0 KR이므로 영리 목적으로 쓸 수 없고, 고쳐서 다시 배포할 때는 같은 조건을 붙여야 합니다. OpenStreetMap에서 온 형상은 출처 "© OpenStreetMap contributors"를 밝혀야 합니다.
 
@@ -135,6 +137,7 @@ seoul-layer-map/
 ├─ index.html   지도(데이터가 들어 있는 한 파일)
 ├─ data/        index.html에 들어간 가공 데이터(JSON)
 ├─ fonts/       페이지에 쓰는 글자만 담은 글꼴(woff2)과 라이선스 원문. build.py가 만듦
+├─ cube/        시공간 큐브(3D) 페이지와 그 자료(stc_data.json). cube_build.py가 만듦
 └─ src/         가공·빌드 스크립트(Python)와 지도 틀(template.html), 설명문(method.html)
 ```
 
@@ -158,6 +161,8 @@ seoul-layer-map/
 10. `admdong.py <admdongkor 폴더> --pct 15%` — 행정동 경계 `admdong.json`
 11. `population.py <admdongkor 폴더>` — KOSIS 인구총조사 CSV 네 개(`$SLM_RAW/kosis`)에서 행정동별 인구·가구 5년 변화 `population.json`(`admdong.json`이 먼저 있어야 함)
 12. `build.py` — `template.html`에 데이터를 넣어 `index.html` 만들기(`make_publish.py`의 `wrap()`으로 완전한 문서로 감쌈)
+
+시공간 큐브(`cube/`)는 본 지도와 따로 만듭니다. `pip install shapely` 뒤 `python3 seoul-layer-map/src/cube_build.py`를 돌리면 `data/`를 읽어 `cube/stc_data.json`을 만들고, `src/cube_template.html`에 본 지도 버전을 넣어 `cube/index.html`을 씁니다. `data/`가 바뀌면 이것도 다시 돌립니다. 영상은 `src/cube_render.py`로 만듭니다(준비할 것은 파일 맨 위에 적어 둠).
 
 ## 한계
 
