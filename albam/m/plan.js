@@ -123,9 +123,10 @@ export const todoSub = (t, now) => [categoryLabel(t.category), repeatText(t), no
  * 할 일 한 줄(입력 쪽의 '오늘 할 일'도 같은 줄을 쓴다)
  * @param {import('../src/todos.js').Todo} t
  * @param {string} today
- * @param {{onCheck: (t: object) => void, onOpen?: (t: object) => void}} on
+ * @param {{onCheck: (t: object) => void, onOpen?: (t: object) => void, onAgain?: (t: object) => void}} on
+ *   onAgain 이 있으면 오늘 끝낸 되풀이 할 일에 '한 번 더' 버튼(젖병 소독처럼 하루 여러 번 하는 일, supabase/037)
  */
-export function todoRow(t, today, { onCheck, onOpen, now }) {
+export function todoRow(t, today, { onCheck, onOpen, onAgain, now }) {
   const done = isDone(t, today);
   const left = done ? doneText(t.done_at, today) : dueText(t, today);
   const row = el('div', `todo${done ? ' done' : ''}${!done && t.due_date && t.due_date < today ? ' over' : ''}`);
@@ -139,6 +140,13 @@ export function todoRow(t, today, { onCheck, onOpen, now }) {
   if (sub) body.append(el('span', 'hint', sub));
   if (onOpen) { body.setAttribute('aria-label', `${t.title} 고치기`); body.addEventListener('click', () => onOpen(t)); }
   row.append(check, body);
+  if (done && t.repeat && onAgain) {
+    const again = el('button', 'again', '+1');
+    again.setAttribute('aria-label', `${t.title} 한 번 더`);
+    again.title = '한 번 더';
+    again.addEventListener('click', () => onAgain(t));
+    row.append(again);
+  }
   // 앞으로 올 것은 남은 날과 날짜를 같이: "D-3 · 12월 15일 화"
   if (left) row.append(el('span', 'left', t.due_date > today && onOpen ? `${left} · ${dateText(t.due_date)}` : left));
   return row;
@@ -168,7 +176,7 @@ export function setupPlan(ctx) {
     for (const [key, label] of GROUPS) {
       if (!groups[key].length) continue;
       nodes.push(el('div', 'todoGroup', key === 'now' || key === 'done' ? `${label} ${groups[key].length}` : label));
-      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo, now: ctx.now() })));
+      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo, onAgain: againTodo, now: ctx.now() })));
     }
     $('#todoList').replaceChildren(...nodes);
     $('#todoEmpty').hidden = nodes.length > 0;
@@ -193,6 +201,15 @@ export function setupPlan(ctx) {
     if (r.status === 'already') { ctx.notify(`이미 끝냈어요 · ${t.title}`); return; }
     const next = t.repeat && r.due_date ? ` · 다음 ${dateText(r.due_date)}` : '';
     ctx.notifyUndo(`끝냈어요 · ${t.title}${next}`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
+  }
+
+  /** 오늘 이미 끝낸 되풀이 할 일을 한 번 더(횟수만 올라가고 다음 날짜는 그대로). [취소]는 마지막 한 번을 되돌린다 */
+  async function againTodo(t) {
+    let r;
+    try { r = await ctx.api.againTodo(t.id); } catch (e) { fail('한 번 더 끝냄 표시를'); return; }
+    await loadTodos();
+    if (r.status !== 'done') { ctx.notify(r.status === 'not_found' ? '그 할 일을 못 찾았어요' : '오늘 끝낸 되풀이 할 일만 한 번 더 할 수 있어요', 'warn'); return; }
+    ctx.notifyUndo(`한 번 더 끝냈어요 · ${t.title} · 오늘 ${r.count}회`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
   }
 
   function renderTodoForm() {

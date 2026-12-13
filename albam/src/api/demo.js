@@ -165,6 +165,7 @@ class DemoServer {
       case 'care_todo_day': return this.todoDay();
       case 'care_set_todo': return this.setTodo(args.p);
       case 'care_done_todo': return this.doneTodo(args.p_id, args.p_done ?? true);
+      case 'care_again_todo': return this.againTodo(args.p_id);
       case 'care_cancel_todo':
         this.todoList();
         this.todos = this.todos.filter((t) => t.id !== args.p_id);
@@ -351,6 +352,20 @@ class DemoServer {
     real.done_at = at;
     if (t.repeat) real.due_date = dueAfterDone(t, today);
     return { status: 'done', id, due_date: real.due_date };
+  }
+
+  /** 오늘 이미 끝낸 되풀이 할 일을 한 번 더(supabase/037 care_again_todo 와 같은 규칙) */
+  againTodo(id) {
+    const today = this.todayKey();
+    const t = this.todoList().todos.find((x) => x.id === id);
+    const real = this.todos.find((x) => x.id === id);
+    if (!t) return { status: 'not_found', id };
+    if (!t.repeat) return { status: 'not_repeat', id };
+    if (!(t.done_today && t.due_date > today)) return { status: 'not_done_today', id };
+    const at = new Date().toISOString();
+    this.todoLog.push({ id, at, prev_due: t.due_date, prev_done_at: t.done_at });
+    real.done_at = at;
+    return { status: 'done', id, due_date: t.due_date, count: this.todoList().todos.find((x) => x.id === id).today_count };
   }
 
   // ── 재고 ──
