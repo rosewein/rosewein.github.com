@@ -2,7 +2,7 @@
 // (같은 사례가 tests/sql/schema_test.sql 에 있다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, doneDay, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
 
 test('날짜 더하기·빼기', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -65,7 +65,11 @@ test('묶기: 오늘·밀린 것 / 언제든 / 앞으로 / 끝낸 것', () => {
   assert.deepEqual(g.now.map((t) => t.id), ['b', 'a']);       // 많이 밀린 것이 위
   assert.deepEqual(g.anytime.map((t) => t.id), ['c']);
   assert.deepEqual(g.later.map((t) => t.id), ['d', 'g']);     // 지난달에 끝낸 되풀이는 끝낸 것이 아니라 앞으로
-  assert.deepEqual(g.done.map((t) => t.id), ['f', 'e']);      // 방금 끝낸 것이 위
+  assert.deepEqual(g.done.map((t) => t.id), ['f']);           // 오늘 끝낸 것만. 12/10에 끝낸 e는 빠짐
+  const g2 = groupTodos([...list, { id: 'h', title: '택배 보내기', repeat: null, done_at: '2026-12-12T00:30:00Z' }, { id: 'i', title: '어제 늦게', repeat: null, done_at: '2026-12-11T14:59:00Z' }], today);
+  assert.deepEqual(g2.done.map((t) => t.id), ['f', 'h']);     // 한국 시간 자정 기준(12/11 23:59 KST는 어제), 방금 끝낸 것이 위
+  assert.equal(doneDay('2026-12-11T15:00:00Z'), '2026-12-12');
+  assert.equal(doneDay(null), '');
   assert.equal(isDone(list[5], today), true);
   // 오늘 끝냈다가 날짜를 오늘로 당겨 놓으면 다시 할 일
   assert.equal(isDone({ ...list[5], due_date: today }, today), false);

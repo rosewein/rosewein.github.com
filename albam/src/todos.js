@@ -124,6 +124,13 @@ export function todayCountText(t, now) {
   return `오늘 ${n}회 · ${ago}`;
 }
 
+/** 끝낸 때의 한국 날짜(YYYY-MM-DD). 없거나 못 읽으면 '' */
+export function doneDay(doneAt) {
+  const t = doneAt ? new Date(doneAt) : null;
+  if (!t || Number.isNaN(t.getTime())) return '';
+  return toKey(new Date(t.getTime() + 9 * 3600000));
+}
+
 /** 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면 */
 export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
 
@@ -132,14 +139,15 @@ export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date &
  *   now      오늘 할 것과 밀린 것(기한이 오늘이거나 지남). 많이 밀린 것이 위
  *   anytime  기한 없는 한 번짜리
  *   later    앞으로 올 것, 가까운 순
- *   done     끝낸 것(되풀이는 오늘 끝낸 것만), 방금 끝낸 것이 위
+ *   done     오늘(한국 시간) 끝낸 것만, 방금 끝낸 것이 위. 어제와 그 전에 끝낸 한 번짜리는 목록에서 빠진다
+ *            (기록은 디비에 그대로 남고, 오늘 끝낸 일은 '오늘 한눈에'에도 나온다)
  * @param {Todo[]} list
  * @param {string} today
  */
 export function groupTodos(list, today) {
   const out = { now: [], anytime: [], later: [], done: [] };
   for (const t of list || []) {
-    if (isDone(t, today)) out.done.push(t);
+    if (isDone(t, today)) { if (doneDay(t.done_at) === today) out.done.push(t); }
     else if (!t.due_date) out.anytime.push(t);
     else if (t.due_date <= today) out.now.push(t);
     else out.later.push(t);
