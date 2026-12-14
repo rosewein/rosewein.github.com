@@ -10,6 +10,7 @@
 //
 // 할 일은 care_todo_day(supabase/036, 되돌린 것 빼고), 세훈이 기록은 care_day(017)로 받는다.
 // 분류가 없는 할 일은 맨 아래 '기타' 줄. 체온·체중·키·메모처럼 시각이 중요하지 않은 기록은 뺀다.
+// 밤잠도 뺀다: 한 일이 아니다(낮잠은 재운 일이라 남긴다). 밤잠·낮잠은 통계(supabase/003)와 같은 규칙으로 가른다.
 
 import { CATEGORIES } from '../src/todos.js';
 import { formatClock } from '../src/time.js';
@@ -20,6 +21,16 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const SKIP = new Set(['temperature', 'weight', 'height', 'memo']);
 const ROWS = [...CATEGORIES, ['etc', '기타']];
 const ONGOING = (e) => !e.ended_at && (e.kind === 'sleep' || e.feeding);
+const NIGHT_FROM_HOUR = 18;
+const NIGHT_UNTIL_HOUR = 6;
+
+/** 밤잠인가(순수 함수): detail.when 이 'night', 없으면 시작이 18시~6시 사이(supabase/003 과 같은 규칙) */
+export function isNightSleep(e) {
+  if (e.kind !== 'sleep') return false;
+  if (e.detail?.when) return e.detail.when === 'night';
+  const h = new Date(e.at).getHours();
+  return h >= NIGHT_FROM_HOUR || h < NIGHT_UNTIL_HOUR;
+}
 
 /**
  * 막대로 그릴 것을 분류별 줄로 묶는다(순수 함수)
@@ -30,7 +41,7 @@ export function buildGlance({ events = [], done = [], from, to, now }) {
   const by = Object.fromEntries(ROWS.map(([k]) => [k, []]));
   const until = new Date(Math.min(to.getTime(), now.getTime()));
   for (const e of events) {
-    if (SKIP.has(e.kind)) continue;
+    if (SKIP.has(e.kind) || isNightSleep(e)) continue;
     const start = new Date(Math.max(new Date(e.at).getTime(), from.getTime()));
     const endAt = e.ended_at ? new Date(e.ended_at) : ONGOING(e) ? until : null;
     const end = endAt ? new Date(Math.min(endAt.getTime(), to.getTime())) : null;
