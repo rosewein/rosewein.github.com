@@ -65,6 +65,8 @@ export function daySummary(events, from, to, now) {
   if (solids.length) parts.push(`이유식 ${solids.length}회 ${solids.reduce((s, e) => s + (Number(e.value) || 0), 0)}ml`);
   if (diapers.length) parts.push(`기저귀 ${diapers.length}회${poo ? `(대변 ${poo})` : ''}`);
   if (sleepMs >= 60000) parts.push(`잠 ${formatDuration(sleepMs)}`);
+  const spits = events.filter((e) => e.kind === 'spitup').length;
+  if (spits) parts.push(`게움 ${spits}회`);
   return parts.join(' · ');
 }
 

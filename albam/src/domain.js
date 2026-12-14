@@ -92,6 +92,7 @@ export const DEFAULT_RECORD_TYPES = [
   { key: 'sleep', label: '잠', shape: 'range', in_more: false },
   { key: 'solid', label: '이유식', shape: 'number', unit: 'ml', step: 10, min: 0, max: 500, default: 30, in_more: true },
   { key: 'walk', label: '산책', shape: 'range', in_more: true },
+  { key: 'spitup', label: '게움', shape: 'instant', in_more: true },
   { key: 'bath', label: '목욕', shape: 'range', in_more: true },
   { key: 'temperature', label: '체온', shape: 'number', unit: '°C', step: 0.1, min: 34, max: 42, default: 36.8, in_more: true },
   { key: 'medication', label: '투약', shape: 'instant', in_more: true },
@@ -110,8 +111,9 @@ let recordTypes_ = new Map(DEFAULT_RECORD_TYPES.map((t) => [t.key, t]));
 export function setRecordTypes(list) {
   if (Array.isArray(list) && list.length) recordTypes_ = new Map(list.map((t) => [t.key, t]));
 }
-/** @returns {RecordType|undefined} */
-export const recordType = (kind) => recordTypes_.get(kind);
+const DEFAULT_TYPE = new Map(DEFAULT_RECORD_TYPES.map((t) => [t.key, t]));
+/** 서버 표에 아직 없는 종류(새 SQL 을 실행하기 전)는 기본값에서 찾는다: 이름이 'spitup'처럼 보이지 않게 */
+export const recordType = (kind) => recordTypes_.get(kind) ?? DEFAULT_TYPE.get(kind);
 /** 모든 종류(표의 순서대로). 설정에서 보임/숨김·순서를 고칠 때 쓴다 */
 export const recordTypes = () => [...recordTypes_.values()];
 /** [+] 더보기에 보일 종류(표의 순서대로) */

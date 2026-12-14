@@ -7,6 +7,7 @@
 // 수유량은 마지막으로 먹인 양에서 시작한다. [양 바꾸기]는 이번 한 번만 다른 양으로.
 //   같이 [유산균] [비타민D] [+]         ← 수유에 붙이는 문구. 먹이기 전에 켜 두면 다음 수유에, 먹이는 중이면 그 수유에 바로 붙는다
 // 지난 시간이 기준(config.js hungryMinutes·diaperMinutes·awakeMinutes)을 넘은 카드는 빨간 테두리.
+//   게움  오늘 2번 · 35분 전(14:20)   [게웠어요]   ← 누르면 지금 시각으로 바로 저장(연달아 게울 수 있어 확인 창 없이)
 //   오늘 할 일 2          ○ 분유 주문 · 압타밀 2통   1일 지남     ← 기한이 오늘이거나 지난 것만. ○ 를 누르면 끝냄
 
 import { KIND, SOURCE, feedingNow, sleepingNow, moreTypes, setRecordTypes } from '../src/domain.js';
@@ -15,6 +16,7 @@ import { stepMachine, machineLabel } from '../src/formula.js';
 import { ageParts, diaperDetail, hungryLimit } from '../src/ui/status.js';
 import { memoHas, toggleMemo } from './phrases.js';
 import { todoRow, whenLine } from './plan.js';
+import { dayKey } from './records.js';
 
 const $ = (s) => document.querySelector(s);
 const setText = (sel, text) => { const n = $(sel); if (n.textContent !== text) n.textContent = text; };
@@ -23,6 +25,17 @@ const ago = (from, now) => { const p = agoParts(from, now); return p.length ? p.
 /** 하는 중인 일: "12분째", 막 시작했으면 "방금 시작" */
 const going = (from, now) => (agoParts(from, now).length ? `${ago(from, now)}째` : '방금 시작');
 const minutesSince = (from, now) => (from ? (now - new Date(from)) / 60000 : null);
+export const SPITUP = 'spitup';
+/**
+ * 게움 칸의 글(순수 함수): "오늘 2번 · 35분 전(14:20)", 오늘 없으면 "오늘 없음"
+ * @param {(string|Date)[]} times 오늘 게운 시각들
+ */
+export function spitText(times, now) {
+  if (!times.length) return '오늘 없음';
+  const last = times.reduce((a, b) => (new Date(a) > new Date(b) ? a : b));
+  const p = agoParts(last, now);
+  return `오늘 ${times.length}번 · ${p.length ? `${p.map(([n, u]) => n + u).join(' ')} 전` : '방금'}(${formatClockOn(last, now)})`;
+}
 const MIN_ML = 10;
 const MAX_ML = 500;
 
@@ -91,6 +104,24 @@ export function setupHome(ctx) {
     $('#sleepCard').classList.toggle('urgent', !sleeping && !!sl && minutesSince(sl.ended_at, now) >= cfg.awakeMinutes);
   }
 
+  /** 오늘 게운 시각들(care_day 에서). 못 받았으면 지난번 것 그대로 */
+  let spits = { day: '', times: [] };
+  let spitSeq = 0;
+  async function loadSpits() {
+    const day = dayKey(ctx.now());
+    const mine = ++spitSeq;
+    try {
+      const got = await ctx.api.getDay(day);
+      if (mine !== spitSeq) return;
+      spits = { day, times: got.events.filter((e) => e.kind === SPITUP).map((e) => e.at) };
+      render();
+    } catch (e) { /* 연결되면 다시 받는다 */ }
+  }
+  function renderSpit(now) {
+    // 날이 바뀌면 어제 것은 세지 않는다
+    setText('#spitDetail', spitText(spits.day === dayKey(now) ? spits.times : [], now));
+  }
+
   let moreKey = '';
   function renderMore(s) {
     setRecordTypes(s?.record_types);
@@ -146,6 +177,7 @@ export function setupHome(ctx) {
     renderFeed(s, now);
     renderDiaper(s, now);
     renderSleep(s, now);
+    renderSpit(now);
     renderMore(s);
     renderTodos();
     renderUpcoming(now);
@@ -179,6 +211,17 @@ export function setupHome(ctx) {
   for (const b of document.querySelectorAll('[data-diaper]')) {
     b.addEventListener('click', () => ctx.save({ kind: KIND.DIAPER, occurred_at: ctx.now(), detail: { type: b.dataset.diaper }, source: SOURCE.PHONE }));
   }
+  $('#spitBtn').addEventListener('click', async () => {
+    const btn = $('#spitBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;   // 저장이 끝날 때까지: 두 번 눌려 두 건이 되지 않게
+    const at = ctx.now();
+    try {
+      const status = await ctx.save({ kind: SPITUP, occurred_at: at, detail: {}, source: SOURCE.PHONE }, { force: true });
+      // 연결이 없어 대기 중이어도 바로 보이게. 연결되면 loadSpits 가 서버 것으로 바꾼다
+      if (status === 'queued') { const day = dayKey(at); spits = { day, times: [...(spits.day === day ? spits.times : []), at] }; render(); }
+    } finally { btn.disabled = false; }
+  });
   $('#todayTodoAll').addEventListener('click', () => ctx.openPlan());
   $('#sleepBtn').addEventListener('click', () => {
     const sleeping = sleepingNow(state.summary);
@@ -186,5 +229,5 @@ export function setupHome(ctx) {
     else ctx.save({ kind: KIND.SLEEP, occurred_at: ctx.now(), detail: {}, source: SOURCE.PHONE });
   });
 
-  return { render };
+  return { render, loadSpits };
 }
