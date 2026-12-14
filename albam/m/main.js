@@ -1,7 +1,7 @@
 // 알밤보드 개인 폰 화면의 시작점. 거실 화면(../src/main.js)과 같은 통신 창구(../src/api)·같은 Supabase 함수를 쓴다.
 // 캐릭터·밤 화면·번인 대비·호출어는 없다. 화면을 얇게: 계산은 서버 요약(care_summary)이 한다.
 //
-//   save(ev)       비슷한 기록이 있으면 확인 창 → 저장 → "○○ 저장됨 [취소 6]"
+//   save(ev)       비슷한 기록이 있으면 확인 창 → 저장 → "○○ 저장됨 [취소 6]"   (저장했으면 'saved', 연결이 없어 대기면 'queued')
 //   finishFeed()   먹이는 중인 수유에 끝(다 먹음)   wake()  자는 중인 잠에 끝(깼어요)
 //
 // 주소 끝에 ?demo 를 붙이면 가짜 데이터로 돈다(거실 화면의 미리 보기와 같은 기기 안 저장소를 쓴다).
@@ -51,7 +51,7 @@ function main() {
   };
   ctx.measures = createMeasures(ctx, DEMO ? 'albam.demo.measures' : 'albam.measures');
   ctx.upcoming = createUpcoming(ctx, DEMO ? 'albam.demo.upcoming' : 'albam.upcoming');
-  const notice = createNotice({ undoSeconds: cfg.undoSeconds, onUndone: async () => { await refresh(); if (view === 'records') records.reload(); } });
+  const notice = createNotice({ undoSeconds: cfg.undoSeconds, onUndone: async () => { spitMark = ''; await refresh(); if (view === 'records') records.reload(); } });
   ctx.phrases = createPhrases(ctx, DEMO ? 'albam.demo.phrases' : 'albam.phrases', {
     labelOf: (kind) => recordType(kind)?.label || kind,
     onChange: () => { render(); entry.refreshChips(); if (view === 'settings') settings.render(); },
@@ -112,6 +112,7 @@ function main() {
 
   // ── 요약 받기 ──
   let refreshing = false;
+  let spitMark = '';
   async function refresh() {
     if (refreshing || !ctx.api.isLoggedIn()) return;
     refreshing = true;
@@ -121,6 +122,9 @@ function main() {
       const stockMark = (m) => `${m?.last_diaper?.id}|${m?.last_feed?.id}|${m?.last_feed?.ml}`;
       const used = !!r.summary && !!state.summary && stockMark(r.summary) !== stockMark(state.summary);
       if (r.summary) state.summary = r.summary;
+      // 게움 칸(오늘 몇 번·마지막 시각)은 하루 기록에서 센다. 최근 기록이 바뀌었거나 날이 바뀌었을 때만 다시 받는다
+      const mark = `${ctx.now().toDateString()}|${(state.summary?.recent || []).map((e) => `${e.id}@${e.at}`).join(',')}`;
+      if (mark !== spitMark) { spitMark = mark; home.loadSpits(); }
       if (used && !document.querySelector('dialog[open]')) stock.load();
       if (!r.stale && r.summary?.server_time && r.summary._received_at) {
         const skew = new Date(r.summary.server_time).getTime() - r.summary._received_at;
@@ -149,7 +153,7 @@ function main() {
 
   async function save(ev, opts = {}) {
     let r;
-    try { r = await ctx.api.addEvent(ev, opts); } catch (e) { failed(e); return; }
+    try { r = await ctx.api.addEvent(ev, opts); } catch (e) { failed(e); return false; }
     if (r.status === 'confirm') {
       waiting = { ...ev, id: r.id };
       const ex = r.existing;
@@ -157,13 +161,14 @@ function main() {
       const gap = Math.round(Math.abs(new Date(ev.occurred_at || ctx.now()) - new Date(ex.at)) / 60000);
       $('#confirmText').textContent = `${gap}분 차이로 비슷한 기록이 이미 있어요. 있는 것: ${describeEvent(old, ctx.now())} (${formatClock(ex.at)}) / 넣을 것: ${describeEvent(ev, ctx.now())}`;
       $('#confirm').showModal();
-      return;
+      return false;
     }
     notice.showUndo(describeEvent(ev, ctx.now()) + queued(r), () => ctx.api.cancelEvent(r.id));
     await refresh();
     if (view === 'records') records.reload();
     if (view === 'stats') stats.reload();
     if (view === 'settings') settings.show();
+    return r.status;
   }
 
   /** 기록 고치기(기록 쪽) */
@@ -171,6 +176,7 @@ function main() {
     let r;
     try { r = await ctx.api.updateEvent(id, patch); } catch (e) { failed(e); return; }
     notice.show(r.status === 'not_found' ? '그 기록을 못 찾았어요' : `고쳤어요 · ${label}${queued(r)}`, r.status === 'not_found' ? 'warn' : '');
+    spitMark = '';
     await refresh();
     records.reload();
   }
@@ -180,6 +186,7 @@ function main() {
     let r;
     try { r = await ctx.api.cancelEvent(id); } catch (e) { failed(e); return; }
     notice.show(`지웠어요 · ${label}${queued(r)}`);
+    spitMark = '';
     await refresh();
     records.reload();
   }

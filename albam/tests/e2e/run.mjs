@@ -1425,6 +1425,30 @@ async function phoneFlow(browser, base) {
   await page.context().setOffline(false);
   await page.waitForFunction(() => document.querySelector('#net').hidden, null, { timeout: 30000 });
   check(true, '다시 연결되면 대기가 사라짐');
+  // 게움: 누르면 지금 시각으로 바로 저장. 연달아 눌러도 확인 창 없이 한 건씩
+  await page.click('#tabs [data-view="home"]');
+  await page.waitForFunction(() => document.querySelector('#notice').hidden);
+  const spit0 = Number((/오늘 (\d+)번/.exec(await text(page, '#spitDetail')) || [0, 0])[1]);
+  check(spit0 > 0 || await text(page, '#spitDetail') === '오늘 없음', `게움 칸 (${await text(page, '#spitDetail')})`);
+  await page.click('#spitBtn');
+  await page.waitForFunction(() => document.querySelector('#noticeText').textContent.startsWith('게움 저장됨'));
+  await page.waitForFunction((n) => document.querySelector('#spitDetail').textContent.startsWith(`오늘 ${n}번 · 방금(`), spit0 + 1);
+  await page.click('#spitBtn');
+  await page.waitForFunction((n) => document.querySelector('#spitDetail').textContent.startsWith(`오늘 ${n}번`), spit0 + 2);
+  check(!(await page.isVisible('#confirm')), `게움 두 번: 확인 창 없이 ${await text(page, '#spitDetail')}`);
+  check((await small()).length === 0 && await noOverflow(), '게움 칸: 버튼 크기·가로 넘침 없음');
+  await shot(page, 'phone-spitup');
+  await page.click('#undoBtn');
+  await page.waitForFunction((n) => document.querySelector('#spitDetail').textContent.startsWith(`오늘 ${n}번`), spit0 + 1);
+  check(true, '게움 [취소]: 한 건 줄어듦');
+  await page.click('#tabs [data-view="records"]');
+  await page.waitForFunction(() => /게움 1회/.test(document.querySelector('#daySummary').textContent));
+  check(/게움/.test(await text(page, '#dayList')), `기록 쪽에 게움 (${await text(page, '#daySummary')})`);
+  await page.click('#tabs [data-view="stats"]');
+  await page.click('#statTabs [data-metric="pattern"]');
+  await page.waitForFunction(() => document.querySelector('#patGrid .spitup'));
+  check(true, '주간 시간표에 게움 표시');
+  await shot(page, 'phone-pattern-spitup');
   check(errors.length === 0, `페이지 오류 없음 ${errors.join(' ')}`);
 }
 

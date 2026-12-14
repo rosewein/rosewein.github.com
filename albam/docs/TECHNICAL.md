@@ -352,7 +352,7 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 **수유 걸린 시간**(007): `care_summary()`의 `last_feed`에 `ended_at`(다 먹은 시각, 모르면 null)과 `feeding`(먹이는 중: 끝이 없고 `detail.feeding = true`)을 더했다. `care_stats()`의 하루에 `feed_min`(끝이 있는 수유의 평균 걸린 분, 없으면 null)을 더했다. 다 먹음·되돌리기는 새 함수 없이 `care_update_event`로 한다.
 
 **기록 종류 표**(008): `care_record_types(key, label, shape, unit, step, min_value, max_value, default_value, icon, voice_aliases, show_in_more, sort, active)`. `shape`은 `instant`(한 시각) / `range`(시작~끝) / `number`(한 시각 + 숫자) / `text`(한 시각 + 글).
-- 들어 있는 종류: 수유·기저귀·잠(큰 버튼, 더보기에는 없음), 목욕(range), 체온(number °C, 0.1, 34~42, 처음 36.8), 투약, 체중(kg, 0.01, 1~30), 키(cm, 0.1, 30~120), 메모(text), 터미타임·놀이·기타(range), 병원. 013에서 산책(range, 더보기 맨 앞)과 예방접종(instant, 백신 이름은 `detail.memo`)을 더했다: 세거나 나중에 찾아볼 것은 메모가 아니라 종류로 둔다(2026-11-10).
+- 들어 있는 종류: 수유·기저귀·잠(큰 버튼, 더보기에는 없음), 목욕(range), 체온(number °C, 0.1, 34~42, 처음 36.8), 투약, 체중(kg, 0.01, 1~30), 키(cm, 0.1, 30~120), 메모(text), 터미타임·놀이·기타(range), 병원. 038에서 게움(instant, `spitup`)을 더했다. 013에서 산책(range, 더보기 맨 앞)과 예방접종(instant, 백신 이름은 `detail.memo`)을 더했다: 세거나 나중에 찾아볼 것은 메모가 아니라 종류로 둔다(2026-11-10).
 - 숫자는 `care_events.value_num`. `care_add_event`·`care_update_event`가 `value_num`을 받고, number 종류는 값이 없거나 범위 밖이면 `22023`(`bad_value`)로 거절한다.
 - 글은 `detail.memo`(투약은 약 이름, 병원은 병원·이유 등 베이비타임에서 온 항목도 `detail`에 있다: `medicine`, `what`, `hospital`, `reason`, `visit_type`, `doctor`).
 - `care_summary()`에 `record_types`(정렬된 목록, `in_more`), `recent`에 `value`. `care_timeline()`에 `value`, `memo`, `feeding`, `detail`.
@@ -655,6 +655,7 @@ flowchart TD
 - **따로 짠 것**: 화면 뼈대와 CSS, 화면 모듈 넷. 캐릭터·말풍선·밤 화면·번인 대비·화면 켜짐·호출어·시각 바퀴는 없다(시각은 폰의 날짜·시간 고르기).
 - **입력**: 카드 하나에 상태와 버튼이 같이 있다. [수유 200ml]는 한 번 눌러 먹이기 시작(양은 마지막으로 먹인 양), 먹이는 중이면 [다 먹음]. [양 바꾸기]는 이번 한 번만(±30 브레짜, ±10). 기저귀는 소변·대변·소+대를 바로 저장, 잠은 잠들었어요/깼어요.
 - **빨간 테두리**: 지난 시간이 기준(`hungryMinutes`·`diaperMinutes`·`awakeMinutes`)을 넘은 카드. 거실 화면은 가장 급한 하나만 빨갛지만 폰은 넘은 카드 모두.
+- **게움**(038, 2026-12-14): 잠 카드 아래 한 줄짜리 칸. [게웠어요]를 누르면 지금 시각으로 `spitup` 기록이 바로 들어간다. 연달아 게울 수 있어 10분 안 같은 종류 확인 창 없이(`force`) 넣고, 잘못 눌렀으면 [취소 n]. 칸의 글 "오늘 2번 · 35분 전(14:20)"은 `care_day()`의 오늘 기록에서 센다(`spitText`). 요약의 최근 기록이 바뀌거나 날이 바뀌면, 그리고 고치기·지우기·취소 뒤에 다시 받는다. 지난 시각·메모는 더 넣기의 [게움]. 기록 쪽 합계에 "게움 n회", 통계의 주간 시간표에 분홍 마름모로 보인다.
 - **더 넣기**: 기록 종류 표의 `in_more` 종류. 창은 모양을 따른다(시작~끝은 10분 전~지금, 숫자는 ± 와 직접 입력, 체중·키는 지난번 값 + 백분위).
 - **자주 쓰는 문구**(016, `m/phrases.js`): 기록 종류마다 문구를 두고 눌러서 메모에 붙인다. 글을 치기 어려운 화면(거실·보드)에서 고르기만 하게 하려는 것이고, **더하고 지우는 건 폰에서** 한다(문구 줄 끝의 [+]).
   - 수유 카드의 "같이 [유산균] [비타민D] [+]": 먹이기 전에 켜 두면 다음 수유에 붙고, 먹이는 중이면 누르는 대로 그 수유에 붙고 떨어진다(`care_update_event`의 `detail.memo`).

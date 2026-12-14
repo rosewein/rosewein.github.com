@@ -54,6 +54,8 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .big { font-size: 30px; font-weight: 600; color: var(--strong); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row.three > * { flex: 1; }
+#spitCard .label { font-size: 14px; color: var(--dim); }
+#spitCard .val { font-size: 17px; margin-top: 2px; }
 
 .btn {
   height: 48px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-hi);
@@ -132,9 +134,9 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .gap .track .fill { display: block; height: 100%; border-radius: 5px; background: var(--line-hi); }
 
 /* 주간 시간표: 왼쪽 시각 눈금 + 하루 한 줄씩 일곱 줄. 종류는 색만이 아니라 모양도 다르다
- * (잠 = 덩어리, 수유 = 가로 줄, 기저귀 = 오른쪽 짧은 줄, 대변 = 테 두른 동그란 점, 목욕 = 왼쪽 짧은 줄) */
-:root { --sleep: #7d79c9; --bath: #6fc3ee; --poo: #8a5526; --pat-h: 456px; }
-body.light { --sleep: #7773c4; --bath: #2f86bd; }
+ * (잠 = 덩어리, 수유 = 가로 줄, 기저귀 = 오른쪽 짧은 줄, 대변 = 테 두른 동그란 점, 목욕 = 왼쪽 짧은 줄, 게움 = 가운데 마름모) */
+:root { --sleep: #7d79c9; --bath: #6fc3ee; --poo: #8a5526; --spitup: #f0719a; --pat-h: 456px; }
+body.light { --sleep: #7773c4; --bath: #2f86bd; --spitup: #d23f73; }
 #patHead .btn { width: 48px; padding: 0; font-weight: 400; }
 #patTitle { font-size: 18px; }
 #patSub { min-height: 17px; }
@@ -147,6 +149,8 @@ body.light { --sleep: #7773c4; --bath: #2f86bd; }
 .chip.pat.on .bath { background: var(--bath); }
 .chip.pat.on .poo { background: var(--poo); border: 1.5px solid var(--strong); border-radius: 50%; }
 .chip.pat .poo { border-radius: 50%; }
+.chip.pat .spitup { transform: rotate(45deg) scale(0.8); border-radius: 1px; }
+.chip.pat.on .spitup { background: var(--spitup); border: 1.5px solid var(--strong); }
 #patKinds { gap: 5px; }
 #patGrid { display: grid; grid-template-columns: 20px repeat(7, minmax(0, 1fr)); gap: 3px; padding-top: 6px; align-items: start; }
 .patAxis { position: relative; height: var(--pat-h); }
@@ -162,6 +166,7 @@ body.light { --sleep: #7773c4; --bath: #2f86bd; }
 .patCol .bath { background: var(--bath); min-height: 3px; right: 45%; }
 .patCol .diaper { background: var(--ok); height: 3px; left: 62%; }
 .patCol .poo { left: auto; right: 2px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--poo); border: 1.5px solid var(--strong); }
+.patCol .spitup { left: 50%; right: auto; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; transform: rotate(45deg); background: var(--spitup); border: 1.5px solid var(--strong); }
 .patCol .now { height: 0; border-top: 1px dashed var(--strong); }
 .patLabel { display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 1.25; }
 .patLabel b { font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }

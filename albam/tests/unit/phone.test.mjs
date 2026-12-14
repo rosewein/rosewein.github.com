@@ -84,6 +84,7 @@ test('기록 쪽: 한 줄 글과 그날 합계', async () => {
   assert.equal(daySummary([night, feed, nap, { kind: 'diaper', type: 'poo' }, { kind: 'diaper', type: 'pee' }], from, to, now), '수유 1회 200ml · 기저귀 2회(대변 1) · 잠 8시간 10분');
   assert.equal(daySummary([feed, { kind: 'solid', value: 60 }, { kind: 'solid', value: 40 }, { kind: 'diaper', type: 'pee' }], from, to, now), '수유 1회 200ml · 이유식 2회 100ml · 기저귀 1회');
   assert.equal(daySummary([], from, to, now), '');
+  assert.equal(daySummary([feed, { kind: 'spitup' }, { kind: 'spitup' }], from, to, now), '수유 1회 200ml · 게움 2회');
   assert.equal(addDays('2026-11-01', -1), '2026-10-31');
   assert.equal(dayKey(at(9, 0)), '2026-11-14');
 });
@@ -225,4 +226,11 @@ test('캘린더의 접종 일정에서 맞을 백신 읽기', async () => {
   assert.deepEqual(itemsFromTitle('2차 영유아검진'), []);
   assert.deepEqual(draftFromCalendar({ on_date: '2027-01-20', at_time: '10:00', title: '독감 2차 접종', place: null }),
     { on_date: '2027-01-20', at_time: '10:00', title: '예방접종', place: '', items: ['독감 2차'], note: '' });
+});
+
+test('게움 칸: 오늘 몇 번 · 마지막이 언제', async () => {
+  const { spitText } = await import('../../m/home.js');
+  assert.equal(spitText([], now), '오늘 없음');
+  assert.equal(spitText([at(9, 5), at(13, 25), at(11, 0)], now), '오늘 3번 · 35분 전(13:25)');
+  assert.equal(spitText([now], now), '오늘 1번 · 방금(14:00)');
 });
