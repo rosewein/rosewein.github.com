@@ -394,6 +394,7 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 
 **할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
 - `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).
+- 메모(`note`)에 넣은 주소는 화면에 글로 보이지 않고 줄 오른쪽의 버튼([네이버]·[쿠팡]…, 새 창)이 된다(`src/todos.js splitNote`). 표에는 메모 그대로 둔다.
 - `care_set_todo(p jsonb)`: 넣기·고치기(같은 id 면 고치기). 되풀이인데 `due_date` 가 없으면 오늘부터 처음 돌아오는 날(매일·며칠마다는 오늘). 매달은 `repeat_days` 가 없으면 날짜의 일. 형식이 틀리면 `bad_todo`(22023).
 - `care_done_todo(p_id, p_done default true)`: 끝냄 → `{"status": "done", "due_date": 다음 날짜}`. 한 번짜리를 또 끝내거나 되풀이를 같은 날 또 끝내면 `already`(두 기기에서 같이 눌러도 두 번 넘어가지 않는다). `p_done = false` 는 마지막으로 끝낸 것 하나를 되돌린다(`undone` / `not_done`).
 - `care_cancel_todo(p_id)`: 지우기(취소 표시만).

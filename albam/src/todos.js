@@ -13,6 +13,25 @@ export const TITLE_MAX = 60;
 /** 분류(supabase/036). 순서가 화면 순서 */
 export const CATEGORIES = Object.freeze([['baby', '육아'], ['house', '집안일'], ['work', '업무'], ['me', '개인'], ['meal', '식사']]);
 export const categoryLabel = (key) => CATEGORIES.find(([k]) => k === key)?.[1] ?? '';
+/** 메모 속 주소가 어느 가게인지(버튼 글). 없는 곳은 주소의 호스트를 그대로 쓴다 */
+const LINK_LABELS = [[/(^|\.)naver\.com$/, '네이버'], [/(^|\.)coupang\.com$/, '쿠팡'], [/(^|\.)kakao\.com$/, '카카오'], [/(^|\.)kurly\.com$/, '컬리']];
+const linkLabel = (url) => {
+  let host = '';
+  try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { return '링크'; }
+  return LINK_LABELS.find(([re]) => re.test(host))?.[1] ?? host;
+};
+/**
+ * 메모에서 주소를 떼어 낸다(순수 함수). 주소는 화면에 글로 보이지 않고 버튼이 된다.
+ * "40병 https://smartstore.naver.com/… / 평소 17,010원" → {text: "40병 / 평소 17,010원", links: [{url, label: "네이버"}]}
+ * @param {string|null|undefined} note
+ * @returns {{text: string, links: {url: string, label: string}[]}}
+ */
+export function splitNote(note) {
+  const links = [];
+  const text = String(note ?? '').replace(/https?:\/\/[^\s<>"']+/gi, (url) => { links.push({ url, label: linkLabel(url) }); return ''; })
+    .replace(/\s{2,}/g, ' ').replace(/^[\s/·,]+|[\s/·,]+$/g, '');
+  return { text, links };
+}
 const EVERY_MIN = 2;
 const EVERY_MAX = 365;
 

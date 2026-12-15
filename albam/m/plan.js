@@ -21,7 +21,7 @@
 
 import { SOURCE } from '../src/domain.js';
 import { describeAppointment } from '../src/ui/upcoming.js';
-import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel } from '../src/todos.js';
+import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel, splitNote } from '../src/todos.js';
 import { setupGlance } from './glance.js';
 import { dayKey } from './records.js';
 import { toLocalInput } from './entry.js';
@@ -136,8 +136,8 @@ export function syncedText(at, now) {
   return min < 1 ? '방금 가져옴' : min < 60 ? `${min}분 전에 가져옴` : min < 1440 ? `${Math.floor(min / 60)}시간 전에 가져옴` : `${Math.floor(min / 1440)}일 전에 가져옴`;
 }
 
-/** 할 일 한 줄의 작은 글: "집안일 · 매주 화·금 · 오늘 1회 · 2시간 전 · 압타밀 2통"(now 가 있으면 오늘 횟수도, 순수 함수) */
-export const todoSub = (t, now) => [categoryLabel(t.category), repeatText(t), now ? todayCountText(t, now) : '', t.note].filter(Boolean).join(' · ');
+/** 할 일 한 줄의 작은 글: "집안일 · 매주 화·금 · 오늘 1회 · 2시간 전 · 압타밀 2통"(now 가 있으면 오늘 횟수도, 순수 함수). 메모 속 주소는 빼고 버튼으로 보인다(splitNote) */
+export const todoSub = (t, now) => [categoryLabel(t.category), repeatText(t), now ? todayCountText(t, now) : '', splitNote(t.note).text].filter(Boolean).join(' · ');
 
 /**
  * 할 일 한 줄(입력 쪽의 '오늘 할 일'도 같은 줄을 쓴다)
@@ -160,6 +160,13 @@ export function todoRow(t, today, { onCheck, onOpen, onAgain, now }) {
   if (sub) body.append(el('span', 'hint', sub));
   if (onOpen) { body.setAttribute('aria-label', `${t.title} 고치기`); body.addEventListener('click', () => onOpen(t)); }
   row.append(check, body);
+  // 메모에 넣은 주소는 버튼으로: [네이버](새 창). 줄(.body)이 버튼이라 그 안이 아니라 옆에 둔다
+  for (const { url, label } of splitNote(t.note).links) {
+    const link = el('a', 'link', label);
+    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', `${t.title} ${label}에서 보기`);
+    row.append(link);
+  }
   if (done && t.repeat && onAgain) {
     const again = el('button', 'again', '+1');
     again.setAttribute('aria-label', `${t.title} 한 번 더`);

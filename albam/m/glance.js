@@ -12,7 +12,10 @@
 // 분류가 없는 할 일은 맨 아래 '기타' 줄. 체온·체중·키·메모처럼 시각이 중요하지 않은 기록은 뺀다.
 // 밤잠도 뺀다: 한 일이 아니다(낮잠은 재운 일이라 남긴다). 밤잠·낮잠은 통계(supabase/003)와 같은 규칙으로 가른다.
 
-import { CATEGORIES } from '../src/todos.js';
+import { CATEGORIES, splitNote } from '../src/todos.js';
+/** 끝낸 일의 메모(주소는 뺀다): ' · 3통' */
+const noteText = (note) => { const text = splitNote(note).text; return text ? ` · ${text}` : ''; };
+
 import { formatClock } from '../src/time.js';
 import { describeRow } from './records.js';
 
@@ -53,7 +56,7 @@ export function buildGlance({ events = [], done = [], from, to, now }) {
     const at = new Date(d.at);
     if (at < from || at >= to) continue;
     const key = by[d.category] ? d.category : 'etc';
-    by[key].push({ start: at, end: null, text: `${formatClock(at)} ${d.title}${d.note ? ` · ${d.note}` : ''}` });
+    by[key].push({ start: at, end: null, text: `${formatClock(at)} ${d.title}${noteText(d.note)}` });
   }
   const rows = ROWS.map(([key, label]) => ({ key, label, items: by[key].sort((a, b) => a.start - b.start) })).filter((r) => r.items.length);
   const all = rows.flatMap((r) => r.items);
