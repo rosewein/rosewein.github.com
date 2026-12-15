@@ -894,7 +894,7 @@ async function wideFlow(browser, base) {
   await page.waitForFunction(() => document.querySelectorAll('#todoList .todo').length > 0 && document.querySelectorAll('#dashRecentList .rec').length > 0);
   const box = (id) => page.$eval(id, (n) => { const r = n.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), b: Math.round(r.bottom) }; });
   const tabs = () => page.$$eval('#tabs button', (b) => b.filter((x) => x.offsetParent).map((x) => x.textContent).join('|'));
-  const [feed, diaper, sleep, sum, tl, todo, appt, recent, stock, more] = await Promise.all(['#feedCard', '#diaperCard', '#sleepCard', '#dashSum', '#dashTimeline', '#todoSec', '#apptCol', '#dashRecent', '#stockSec', '#moreCol'].map(box));
+  const [feed, diaper, sleep, sum, tl, todo, appt, recent, stock, more] = await Promise.all(['#feedCard', '#diaperCard', '#sleepCard', '#dashSum', '#dashTimeline', '#todoSec', '#apptCol', '#dashRecent', '#stockCol', '#moreCol'].map(box));
   check(feed.y === diaper.y && diaper.y === sleep.y && sleep.y === sum.y && feed.x < diaper.x && diaper.x < sleep.x && sleep.x < sum.x, '대시보드: 윗줄에 수유 · 기저귀 · 잠 · 오늘 요약');
   check(tl.y >= feed.b && tl.w > feed.w * 3, '대시보드: 그 아래 오늘 하루 띠가 화면 폭 전체로');
   check(todo.y >= tl.b && todo.y === appt.y && appt.y === recent.y && recent.y === stock.y && todo.x < appt.x && appt.x < recent.x && recent.x < stock.x && more.y >= stock.b && more.x === stock.x, '대시보드: 아랫줄에 할 일 · 일정 · 최근 기록 · 재고/더 넣기');
@@ -1535,6 +1535,84 @@ async function phoneFlow(browser, base) {
 }
 
 // 새 기록 알림: 폰 화면에서 켜기·끄기(브라우저의 구독과 알림 권한은 흉내). 서비스 워커가 알림을 띄우는 것은 tests/unit/webpush.test.mjs
+// 집안 물건 재고(m/goods.js, 미리 보기): 화장지 30롤(산 것만), 드라이 시트(하루 1장), 쌀(한 봉지 다 먹고 새로 삼)
+async function goodsFlow(browser, base) {
+  const page = await (await browser.newContext(PHONE)).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}m/?demo`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.click('#tabs [data-view="plan"]');
+  await page.waitForFunction(() => document.querySelectorAll('#goodsList .goodsRow').length === 3);
+  const rows = () => page.$$eval('#goodsList .goodsRow', (r) => r.map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' '));
+  const hint = (name) => page.$eval(`#goodsList .goodsRow:has(.name:text-is("${name}")) .hint`, (n) => n.textContent);
+  check(await rows() === '드라이 시트=73장 화장지=30롤 쌀=4kg', `집안 물건: 묶음 순서와 남은 수 (${await rows()})`);
+  check(/^\d+\/\d+ 코스트코 고척점 22,490원 · 언제 떨어질지는 써 보면 알려 드려요$/.test(await hint('화장지')), `산 것만 있으면 마지막으로 산 것 (${await hint('화장지')})`);
+  check(/^하루 1장 · \d+월 \d+일 .쯤 떨어져요$/.test(await hint('드라이 시트')), `하루에 쓰는 수를 적어 둔 것 (${await hint('드라이 시트')})`);
+  check(/^8일에 1kg · \d+월 \d+일 .쯤 떨어져요$/.test(await hint('쌀')), `다 먹은 날로 빠르기 (${await hint('쌀')})`);
+  check(await page.$$eval('#goodsList .goodsRow .again', (b) => b.length) === 2, '저절로 줄어드는 것에는 [−1] 이 없음');
+  // [−1]: 하나 썼어요 → [취소]
+  await page.click('#goodsList .goodsRow:has(.name:text-is("화장지")) .again');
+  await page.waitForFunction(() => /화장지=29롤/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  check(/화장지 1롤 썼어요 · 29롤 남음/.test(await text(page, '#notice')), `[−1] 알림 (${await text(page, '#notice')})`);
+  await page.click('#undoBtn');
+  await page.waitForFunction(() => /화장지=30롤/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  check(true, '[취소]로 되돌림');
+  // 창: 내역에 산 것(롤당 값), 다시 세기를 지난 날짜로
+  await page.click('#goodsList .goodsRow:has(.name:text-is("화장지")) .body');
+  await page.waitForFunction(() => document.querySelectorAll('#goodsLog .goodsLogRow').length === 1);
+  check(await text(page, '#goodsTitle') === '화장지 · 30롤' && /30롤 삼 · 코스트코 고척점 22,490원\(롤당 750원\)그 뒤 30롤 남음/.test(await text(page, '#goodsLog')), `창: 내역 (${await text(page, '#goodsLog')})`);
+  check(await page.getAttribute('#goodsLink', 'href') === 'https://example.com/tissue' && await page.isVisible('#goodsLink'), '창: 상품 보기 링크');
+  await page.click('#goods button[type="submit"]');
+  check(!(await page.isVisible('#goods')) && /고쳤어요/.test(await text(page, '#notice')), '수를 안 넣고 저장하면 물건 칸만 고침');
+  await page.click('#goodsList .goodsRow:has(.name:text-is("화장지")) .body');
+  await page.click('#goodsMove [data-move="count"]');
+  check(!(await page.isVisible('#goodsBuyFields')) && /^지금 있는 수/.test(await text(page, '#goodsQtyLabel')), '다시 세기: 값·산 곳 칸이 숨음');
+  await page.fill('#goodsQty', '24');
+  const fiveAgo = await page.evaluate(() => { const d = new Date(Date.now() - 5 * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  await page.fill('#goodsDate', fiveAgo);
+  await page.click('#goods button[type="submit"]');
+  await page.waitForFunction(() => /화장지=24롤/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  check(/^하루 1롤 · \d+월 \d+일 .쯤 떨어져요$/.test(await hint('화장지')), `세어 보니 줄었으면 빠르기를 안다 (${await hint('화장지')})`);
+  // 새 물건: 수가 없으면 못 넣고, 나흘 전에 산 달걀 30알
+  await page.click('#goodsAdd');
+  await page.fill('#goodsName', '달걀');
+  await page.click('#goods button[type="submit"]');
+  check(await text(page, '#goodsMsg') === '몇 개인지 넣어 주세요', `새 물건은 수가 있어야 (${await text(page, '#goodsMsg')})`);
+  await page.fill('#goodsUnit', '알');
+  await page.fill('#goodsQty', '30');
+  await page.fill('#goodsPrice', '9990');
+  await page.fill('#goodsNote', '동물복지란 30구');
+  await page.click('#goods button[type="submit"]');
+  await page.waitForFunction(() => document.querySelectorAll('#goodsList .goodsRow').length === 4);
+  check(/달걀=30알/.test(await rows()) && /9,990원/.test(await hint('달걀')), `새 물건 (${await rows()} / ${await hint('달걀')})`);
+  // 썼어요 8 → 22알. 내역의 그 줄을 지우면 30알로, [취소]하면 다시 22알
+  await page.click('#goodsList .goodsRow:has(.name:text-is("달걀")) .body');
+  await page.click('#goodsMove [data-move="use"]');
+  await page.fill('#goodsQty', '8');
+  await page.click('#goods button[type="submit"]');
+  await page.waitForFunction(() => /달걀=22알/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  await page.click('#goodsList .goodsRow:has(.name:text-is("달걀")) .body');
+  await page.waitForFunction(() => document.querySelectorAll('#goodsLog .goodsLogRow').length === 2);
+  check(/8알 씀그 뒤 22알 남음/.test(await text(page, '#goodsLog .goodsLogRow')), `내역은 최근 것부터, 그 뒤 남은 수 (${await text(page, '#goodsLog .goodsLogRow')})`);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#goods button, #goods a.btn, #goodsList button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).length === 0), '집안 물건: 안 넘치고 누르는 것은 44px 이상');
+  await shot(page, 'phone-goods');
+  await page.click('#goodsLog .goodsLogRow button');
+  await page.waitForFunction(() => /달걀=30알/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  await page.click('#undoBtn');
+  await page.waitForFunction(() => /달걀=22알/.test([...document.querySelectorAll('#goodsList .goodsRow')].map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' ')));
+  check(true, '내역의 줄 지우기와 [취소]');
+  // 지우기: 두 번 눌러야
+  await page.click('#goodsList .goodsRow:has(.name:text-is("달걀")) .body');
+  await page.click('#goodsDelete');
+  check(await text(page, '#goodsDelete') === '한 번 더 누르면 지워요', '지우기는 두 번 눌러야');
+  await page.click('#goodsDelete');
+  await page.waitForFunction(() => document.querySelectorAll('#goodsList .goodsRow').length === 3);
+  check(errors.length === 0, `집안 물건: 페이지 오류 없음 ${errors.join(' ')}`);
+  await page.context().close();
+}
+
 async function pushFlow(browser, base) {
   const context = await browser.newContext({ ...PHONE, permissions: ['notifications'] });
   const fake = await createFakeSupabase(context);
@@ -1609,6 +1687,7 @@ try {
   console.log('# Supabase(가짜)'); await supabaseFlow(browser, base);
   console.log('# 개인 폰 화면'); await phoneFlow(browser, base);
   console.log('# 개인 폰 화면: 넓은 창(PC)'); await wideFlow(browser, base);
+  console.log('# 집안 물건 재고'); await goodsFlow(browser, base);
   console.log('# 새 기록 알림'); await pushFlow(browser, base);
 } finally {
   await browser.close();

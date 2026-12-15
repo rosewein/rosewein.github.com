@@ -133,11 +133,20 @@
     <div class="hint" id="glanceEmpty">오늘 기록을 받는 중이에요</div>
   </section>
   <!-- 재고(m/stock.js): 기저귀(단계별)·분유. 기록한 만큼 줄어들고, 며칠분인지·언제까지 주문할지 -->
+  <!-- 재고 + 집안 물건 묶음: 폰에서는 없는 것처럼, 대시보드에서는 한 칸 -->
+  <div id="stockCol">
   <section id="stockSec">
     <div class="secHead"><h2>재고</h2><span class="row"><button class="btn small" id="stockAdd">+ 기저귀</button><button class="btn small" id="stockAddFormula">+ 분유</button></span></div>
     <div id="stockKinds"></div>
     <div class="hint" id="stockEmpty">재고를 받는 중이에요</div>
   </section>
+  <!-- 집안 물건(m/goods.js): 화장지·세제·쌀처럼 기록으로는 줄지 않는 것. 산 것·쓴 것·센 것을 적는다 -->
+  <section id="goodsSec">
+    <div class="secHead"><h2>집안 물건</h2><button class="btn small" id="goodsAdd">+ 물건</button></div>
+    <div id="goodsList"></div>
+    <div class="hint" id="goodsEmpty">집안 물건을 받는 중이에요</div>
+  </section>
+  </div>
   <section id="todoSec">
     <div class="secHead"><h2>할 일</h2><button class="btn small" id="todoAdd">+ 할 일 넣기</button></div>
     <div id="todoList"></div>
@@ -406,6 +415,51 @@
     <div class="row">
       <button type="button" class="btn" id="stockClose">닫기</button>
       <button type="button" class="btn" id="stockDelete" hidden>지우기</button>
+      <button type="submit" class="btn main grow">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 집안 물건 넣기·고치기(m/goods.js): 물건 칸 + 들고 남 한 건(샀어요·썼어요·다시 세기) + 내역 -->
+<dialog id="goods">
+  <form id="goodsForm">
+    <h2 id="goodsTitle" tabindex="-1" autofocus></h2>
+    <div class="hint" id="goodsInfo" hidden></div>
+    <div class="two">
+      <label class="field"><span>이름</span><input type="text" id="goodsName" maxlength="40" autocomplete="off" placeholder="예: 화장지"></label>
+      <label class="field"><span>세는 말</span><input type="text" id="goodsUnit" maxlength="6" autocomplete="off" placeholder="롤, 통, 장, kg"></label>
+    </div>
+    <div class="seg" id="goodsMove">
+      <button type="button" data-move="buy">샀어요</button>
+      <button type="button" data-move="use">썼어요</button>
+      <button type="button" data-move="count">다시 세기</button>
+    </div>
+    <div class="two">
+      <label class="field"><span id="goodsQtyLabel">산 수</span><input type="number" id="goodsQty" inputmode="decimal" min="0" max="5000" step="any"></label>
+      <label class="field"><span>날짜</span><input type="date" id="goodsDate"></label>
+    </div>
+    <div class="two" id="goodsBuyFields">
+      <label class="field"><span>값(원, 없어도 됨)</span><input type="number" id="goodsPrice" inputmode="numeric" min="0" step="1"></label>
+      <label class="field"><span>산 곳(없어도 됨)</span><input type="text" id="goodsStore" maxlength="40" autocomplete="off" placeholder="예: 코스트코 고척점"></label>
+    </div>
+    <label class="field"><span>메모(상품 이름 등, 없어도 됨)</span><input type="text" id="goodsNote" maxlength="100" autocomplete="off"></label>
+    <div class="two">
+      <label class="field"><span>하루에 쓰는 수(알면)</span><input type="number" id="goodsRate" inputmode="decimal" min="0" max="5000" step="any" placeholder="적으면 저절로 줄어요"></label>
+      <label class="field"><span>이만큼 남으면 살 때</span><input type="number" id="goodsLow" inputmode="decimal" min="0" max="5000" step="any" placeholder="1"></label>
+    </div>
+    <div class="two">
+      <label class="field"><span>묶음(없어도 됨)</span><input type="text" id="goodsPlace" maxlength="10" autocomplete="off" placeholder="욕실, 주방, 세탁"></label>
+      <label class="field"><span>상품 주소(없어도 됨)</span><input type="url" id="goodsUrl" maxlength="500" autocomplete="off" placeholder="https://"></label>
+    </div>
+    <a class="btn small" id="goodsLink" target="_blank" rel="noopener noreferrer" hidden>상품 보기 ›</a>
+    <div id="goodsLogBox" hidden>
+      <h2 class="sub">내역 · 최근 것부터</h2>
+      <div id="goodsLog"></div>
+    </div>
+    <div class="hint warn" id="goodsMsg"></div>
+    <div class="row">
+      <button type="button" class="btn" id="goodsClose">닫기</button>
+      <button type="button" class="btn" id="goodsDelete" hidden>지우기</button>
       <button type="submit" class="btn main grow">저장</button>
     </div>
   </form>

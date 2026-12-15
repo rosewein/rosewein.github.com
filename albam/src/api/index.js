@@ -12,6 +12,7 @@
 //   getUpcoming() 다가오는 일정(예방접종 예약 등)
 //   getPhrases() · addPhrase() · removePhrase()  자주 쓰는 문구(기록에 눌러서 붙이는 메모)
 //   getTodos() · setTodo() · doneTodo() · againTodo() · cancelTodo()  할 일(한 번짜리 + 되풀이), getTodoDay() 그날 끝낸 할 일
+//   getGoods() · getGoodsLog() · setGoods() · goodsMove() · cancelGoodsMove() · cancelGoods()  집안 물건 재고(supabase/041)
 //   getStock() · setStockItem() · stockMove() · stockArrive() · useStockItem() · cancelStockItem() · setStockDays()  재고(기저귀: 남은 수, 주문할 날)
 //   getCalendars() · setCalendar() · removeCalendar() · syncCalendars()  아이폰 캘린더 일정 가져오기(공개 캘린더 주소)
 // 기기를 바꿀 때(개인 폰, ESP32) 다시 짜야 하는 범위를 이 폴더로 줄이려는 것이다.
@@ -262,6 +263,12 @@ export function createApi(cfg, { transport, storage = STORAGE.real } = {}) {
     useStockItem: (id) => rest.rpc('care_use_stock_item', { p_id: id }),
     cancelStockItem: (id) => rest.rpc('care_cancel_stock_item', { p_id: id }),
     setStockDays: (lead, spare) => rest.rpc('care_set_stock_days', { p_lead: lead, p_spare: spare }),
+    getGoods: () => rest.rpc('care_goods', {}),
+    getGoodsLog: (id) => rest.rpc('care_goods_log', { p_id: id }),
+    setGoods: (p) => rest.rpc('care_set_goods', { p }),
+    goodsMove: (p) => rest.rpc('care_goods_move', { p }),
+    cancelGoodsMove: (id, cancel = true) => rest.rpc('care_cancel_goods_move', { p_id: id, p_cancel: cancel }),
+    cancelGoods: (id) => rest.rpc('care_cancel_goods', { p_id: id }),
     // 아이폰 캘린더(029): 연결한 캘린더, 연결·고치기, 끊기, 지금 가져오기(Edge Function care-calendar). 연결돼 있을 때만
     getCalendars: () => rest.rpc('care_calendars', {}),
     setCalendar: (p) => rest.rpc('care_set_calendar', { p }),

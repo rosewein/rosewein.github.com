@@ -7,6 +7,7 @@ import { createApi, STORAGE } from './index.js';
 import { DEFAULT_RECORD_TYPES } from '../domain.js';
 import { NetworkError } from './errors.js';
 import { addDays, firstDue, dueAfterDone } from '../todos.js';
+import { goodsRow, walkGoods } from '../goods.js';
 
 const EVENTS_KEY = 'albam.demo.events';
 const AMOUNTS_KEY = 'albam.demo.feedAmounts';
@@ -78,6 +79,8 @@ class DemoServer {
   /** 재고: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/031 을 흉내 낸다 */
   stock = null;
   stockDays = { lead_days: 2, spare_days: 3 };
+  /** 집안 물건: 미리 보기라 새로 고치면 처음으로. 규칙은 supabase/041 을 흉내 낸다 */
+  goods = null;
   /** 연결한 캘린더: 미리 보기라 진짜로 읽지는 않고, 연결하면 닷새 뒤 '가족 모임'(이틀 동안) 하나가 생긴다 */
   calendars = [];
 
@@ -199,6 +202,32 @@ class DemoServer {
       }
       case 'care_cancel_stock_item':
         this.stock = this.stockItems().filter((i) => i.id !== args.p_id);
+        return { status: 'cancelled', id: args.p_id };
+      case 'care_goods': return { today: this.todayKey(), items: this.goodsItems().map((g) => goodsRow(g, this.todayKey())).sort((a, b) => (a.place ? 0 : 1) - (b.place ? 0 : 1) || a.name.localeCompare(b.name)) };
+      case 'care_goods_log': {
+        const g = this.goodsItems().find((x) => x.id === args.p_id);
+        if (!g) return { status: 'not_found', id: args.p_id, log: [] };
+        return { status: 'ok', id: g.id, log: walkGoods(g.moves, g.use_per_day ?? null, this.todayKey()).log.reverse() };
+      }
+      case 'care_set_goods': return this.setGoods(args.p);
+      case 'care_goods_move': {
+        const g = this.goodsItems().find((x) => x.id === args.p.goods_id);
+        if (!g) return { status: 'not_found', id: args.p.goods_id };
+        return { status: 'saved', id: this.goodsMove(g, args.p) };
+      }
+      case 'care_cancel_goods_move': {
+        const back = args.p_cancel === false;
+        for (const g of this.goodsItems()) {
+          const from = back ? g.gone : g.moves;
+          const i = from.findIndex((m) => m.id === args.p_id);
+          if (i < 0) continue;
+          (back ? g.moves : g.gone).push(...from.splice(i, 1));
+          return { status: back ? 'restored' : 'cancelled', id: args.p_id };
+        }
+        return { status: 'not_found', id: args.p_id };
+      }
+      case 'care_cancel_goods':
+        this.goods = this.goodsItems().filter((g) => g.id !== args.p_id);
         return { status: 'cancelled', id: args.p_id };
       case 'care_set_stock_days':
         this.stockDays = { lead_days: args.p_lead, spare_days: args.p_spare };
@@ -432,6 +461,42 @@ class DemoServer {
     if (p.coming) item.moves.push({ id: crypto.randomUUID(), type: 'order', qty: p.coming, at });
     this.stock.push(item);
     return { status: 'saved', id: item.id };
+  }
+
+  // ── 집안 물건 ──
+  /** 미리 보기: 열하루 전에 산 화장지 30롤(아직 쓴 적 없음), 하루 한 장씩 쓰는 드라이 시트, 한 봉지를 다 먹고 새로 산 쌀 */
+  goodsItems() {
+    const today = this.todayKey();
+    const move = (type, qty, daysAgo, more = {}) => ({ id: crypto.randomUUID(), type, qty, on_date: addDays(today, -daysAgo), at: new Date().toISOString(), ...more });
+    this.goods ??= [
+      { id: 'demo-goods-1', name: '화장지', unit: '롤', place: '욕실', low_at: 6, url: 'https://example.com/tissue', use_per_day: null, gone: [],
+        moves: [move('buy', 30, 11, { price: 22490, store: '코스트코 고척점' })] },
+      { id: 'demo-goods-2', name: '드라이 시트', unit: '장', place: '세탁', low_at: 20, url: null, use_per_day: 1, gone: [], moves: [move('buy', 200, 127)] },
+      { id: 'demo-goods-3', name: '쌀', unit: 'kg', place: null, low_at: 1, url: null, use_per_day: null, gone: [],
+        moves: [move('buy', 5, 43, { note: '고시히카리 5kg' }), move('use', 5, 1), move('buy', 4, 0)] },
+    ];
+    return this.goods;
+  }
+
+  goodsMove(g, p) {
+    if (!['buy', 'use', 'count'].includes(p.type) || !(p.qty >= 0) || (p.type !== 'count' && !p.qty) || (p.on_date && p.on_date > this.todayKey())) throw new Error('bad_goods');
+    const buy = p.type === 'buy';
+    const m = { id: crypto.randomUUID(), type: p.type, qty: p.qty, on_date: p.on_date || this.todayKey(), at: new Date().toISOString(),
+      price: buy ? p.price ?? null : null, store: buy ? p.store || null : null, note: p.note || null };
+    g.moves.push(m);
+    return m.id;
+  }
+
+  setGoods(p) {
+    const name = String(p.name || '').trim();
+    if (!name) throw new Error('bad_goods');
+    const fields = { name, unit: p.unit || '개', place: p.place || null, low_at: p.low_at ?? 1, url: p.url || null, use_per_day: p.use_per_day === '' || p.use_per_day == null ? null : Number(p.use_per_day) };
+    const old = this.goodsItems().find((g) => g.id === p.id);
+    if (old) { Object.assign(old, fields); return { status: 'saved', id: old.id }; }
+    const g = { id: crypto.randomUUID(), ...fields, moves: [], gone: [] };
+    const moveId = p.first ? this.goodsMove(g, p.first) : null;
+    this.goods.push(g);
+    return { status: 'saved', id: g.id, move_id: moveId };
   }
 
   /** 측정 기록: 미리 보기라 지난번 값 두 개를 넣어 둔다(성별도 예시) */

@@ -67,6 +67,7 @@ const FILES = [
   './m/plan.js',
   './m/glance.js',
   './m/dash.js',
+  './m/goods.js',
   './m/stock.js',
   './m/push.js',
   './src/ui/pages.js',
@@ -78,6 +79,7 @@ const FILES = [
   './src/sun.js',
   './src/todos.js',
   './src/stock.js',
+  './src/goods.js',
 ];
 
 self.addEventListener('install', (e) => {

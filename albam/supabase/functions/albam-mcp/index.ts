@@ -61,6 +61,7 @@ const MESSAGES: Record<string, string> = {
   need_delete: '이 계정은 할 일을 지울 수 없어요.',
   bad_todo: '할 일 내용이 맞지 않아요. 제목은 1~60자이고, 반복 설정이 올바른지 확인해 주세요.',
   no_id_on_add: '새 할 일을 넣을 때는 id 를 주지 않아요.',
+  bad_goods: '집안 물건 내용이 맞지 않아요. 이름은 1~40자, 수는 0~5000, 날짜는 오늘까지, 상품 주소는 http 로 시작해야 해요.',
 };
 
 function text(value: unknown, isError = false) {
@@ -95,15 +96,19 @@ const DONE_STATUS = '결과 status: done(완료, 반복이면 due_date 가 다�
 
 function buildServer(db: SupabaseClient) {
   const server = new McpServer(
-    { name: 'albam-board', version: '0.4.0' },
+    { name: 'albam-board', version: '0.5.0' },
     {
       instructions:
-        '알밤보드는 이지·준희 가족의 할 일 보드다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
+        '알밤보드는 이지·준희 가족의 할 일 보드이자 집안 물건 재고 장부다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
         '할 일을 넣기 전에 사용자가 말한 그대로의 짧은 제목을 쓴다(예: "분유 사기"). ' +
         '완료·취소·고치기는 먼저 albam_find_todos 로 id 를 찾고, 후보가 둘 이상이면 사용자에게 어느 것인지 묻는다. ' +
         '"이미 샀다", "젖병 설거지 완료"처럼 끝난 일을 말하면 albam_log_done 으로 남긴다(같은 이름의 열린 할 일이 있으면 그것을 완료하고, 없으면 끝낸 일로 새로 남긴다). 수량 등은 메모에 적는다. ' +
         '"아까 3시에 했어"처럼 끝낸 때를 말하면 done_at 에 한국 시간(+09:00)으로 넣는다. 미래 시각은 넣지 않는다. 때를 말하지 않으면 비워 둔다(지금). ' +
-        '이름·날짜·메모·반복을 바꿔 달라고 하면 지우고 새로 넣지 말고 albam_update_todo 로 고친다.',
+        '이름·날짜·메모·반복을 바꿔 달라고 하면 지우고 새로 넣지 말고 albam_update_todo 로 고친다. ' +
+        '집안 물건(화장지·세제·쌀·달걀처럼 사 두고 쓰는 것): "오늘 화장지 30롤을 코스트코에서 22490원에 샀어", "쌀 다 먹었어", "달걀 8알 먹었어", "물티슈 세어 보니 3팩이야"는 ' +
+        '할 일이 아니라 albam_goods_record 로 남긴다. 먼저 albam_goods 로 있는 물건의 이름과 세는 말(unit)을 보고 그 이름·그 단위로 넣는다. ' +
+        '묶음 상품은 낱개 수로 바꾼다(30롤 한 묶음 → qty 30, 750ml 4개 → 단위가 L 이면 3). 수량을 모르면 지어내지 말고 묻는다. ' +
+        '"다 썼어"는 그 물건의 남은 수(qty)만큼 use 로 넣거나, 새것이 남아 있으면 다 쓴 한 묶음만큼만 넣는다. 헷갈리면 묻는다.',
     },
   );
 
@@ -211,6 +216,47 @@ function buildServer(db: SupabaseClient) {
     inputSchema: { id: z.string().uuid() },
     annotations: { destructiveHint: true },
   }, async ({ id }: { id: string }) => call(db, 'care_agent_cancel_todo', { p_id: id }));
+
+  server.registerTool('albam_goods', {
+    title: '집안 물건 재고 보기',
+    description: '집안 물건(화장지·세제·쌀 등)의 남은 수(qty)·세는 말(unit)·하루에 쓰는 수(per_day)·다 떨어질 날(run_out)·마지막으로 산 것(last_buy)·살 때인지(low)를 본다. ' +
+      '넣기 전에 물건 이름과 단위를 확인할 때도 쓴다.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, async () => call(db, 'care_agent_goods', {}));
+
+  server.registerTool('albam_goods_record', {
+    title: '집안 물건 샀어요·썼어요·세기',
+    description:
+      '집안 물건의 들고 남을 한 건 남긴다. type: buy(샀어요, 더하기) / use(썼어요, 빼기) / count(다시 세기: 그날 있는 수). ' +
+      '이름으로 물건을 찾는다(띄어쓰기 무시, 일부만 말해도 됨). 결과 status: saved(넣음. created:true 면 새 물건을 만든 것, item 은 그 물건의 지금 모습, move_id 는 되돌릴 때 씀), ' +
+      'ambiguous(여럿이 걸림 — candidates 를 보여 주고 사용자에게 고르게 한다), not_found(없는 물건인데 use 라 넣지 않음 — 먼저 산 것을 넣어야 한다).',
+    inputSchema: {
+      name: z.string().min(1).max(40).describe('물건 이름. 있는 물건이면 albam_goods 에 나온 이름 그대로. 새 물건이면 짧게(예: 화장지)'),
+      type: z.enum(['buy', 'use', 'count']),
+      qty: z.number().min(0).max(5000).describe('수(그 물건의 단위로). buy·use 는 0보다 커야 한다'),
+      on_date: dateStr.optional().describe('그 일이 있던 날(YYYY-MM-DD, 한국 시간). 비우면 오늘. 앞날은 안 됨'),
+      price: z.number().int().min(0).max(100000000).optional().describe('buy 일 때 낸 값(원)'),
+      store: z.string().max(40).optional().describe('buy 일 때 산 곳. 예: 코스트코 고척점'),
+      note: z.string().max(100).optional().describe('메모. 상품 이름·할인 내용 등. 예: 고시히카리 5kg'),
+      unit: z.string().max(6).optional().describe('세는 말(롤·장·팩·kg·L·알). 새 물건을 만들 때 준다'),
+      use_per_day: z.number().positive().max(5000).optional().describe('사용자가 "하루에 몇 개씩 쓴다"고 말했을 때만. 적으면 날마다 저절로 줄어든다'),
+      url: z.string().url().max(500).optional().describe('상품 주소(http 로 시작)'),
+    },
+  }, async (args: Record<string, unknown>) => {
+    const p: Record<string, unknown> = {};
+    for (const k of ['name', 'type', 'qty', 'on_date', 'price', 'store', 'note', 'unit', 'use_per_day', 'url']) {
+      if (args[k] !== undefined) p[k] = args[k];
+    }
+    return call(db, 'care_agent_goods_record', { p });
+  });
+
+  server.registerTool('albam_goods_undo', {
+    title: '집안 물건 넣은 것 되돌리기',
+    description: 'albam_goods_record 로 방금 넣은 한 건(move_id)을 지운다. 잘못 넣었을 때만 쓴다. 결과 status: cancelled / not_found.',
+    inputSchema: { move_id: z.string().uuid() },
+    annotations: { destructiveHint: true },
+  }, async ({ move_id }: { move_id: string }) => call(db, 'care_agent_goods_undo', { p_move_id: move_id }));
 
   return server;
 }

@@ -1508,3 +1508,165 @@ set request.jwt.claim.sub = '';
 reset role;
 
 \echo 'ALL SQL TESTS PASSED'
+
+-- ── 집안 물건(041): 산 것·쓴 것·센 것으로 남은 수와 하루에 쓰는 수 ──
+set role anon;
+do $$ begin
+  perform public.care_goods();
+  raise exception 'FAIL: anon goods';
+exception when insufficient_privilege then raise notice 'ok - anon cannot read goods';
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin
+  perform public.care_set_goods('{"name":"화장지"}');
+  raise exception 'FAIL: stranger goods';
+exception when insufficient_privilege then raise notice 'ok - stranger cannot add goods';
+end $$;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; x jsonb; l jsonb;
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_tissue uuid; v_sheet uuid; v_rice uuid; v_move uuid;
+  item text := 'select x from jsonb_array_elements($1 -> ''items'') x where x ->> ''id'' = $2::text';
+begin
+  -- 화장지: 11일 전에 30롤을 샀다. 쓴 것이 드러난 적이 없어 언제 떨어질지 모른다
+  r := public.care_set_goods(jsonb_build_object('name', ' 화장지 ', 'unit', '롤', 'place', '욕실', 'low_at', 6, 'url', 'https://example.com/tissue',
+         'first', jsonb_build_object('type', 'buy', 'qty', 30, 'on_date', v_today - 11, 'price', 22490, 'store', '코스트코 고척점')));
+  v_tissue := (r ->> 'id')::uuid;
+  execute item into x using public.care_goods(), v_tissue;
+  if x ->> 'name' <> '화장지' or (x ->> 'qty')::numeric <> 30 or x ->> 'per_day' is not null or x ->> 'run_out' is not null or (x ->> 'low')::boolean
+     or (x #>> '{last_buy,price}')::int <> 22490 or x #>> '{last_buy,store}' <> '코스트코 고척점' then
+    raise exception 'FAIL: new goods %', x;
+  end if;
+  raise notice 'ok - bought goods: qty, last buy, no rate yet';
+  -- 5일 전에 세어 보니 24롤: 6일에 6롤 → 하루 1롤, 24일분
+  perform public.care_goods_move(jsonb_build_object('goods_id', v_tissue, 'type', 'count', 'qty', 24, 'on_date', v_today - 5));
+  execute item into x using public.care_goods(), v_tissue;
+  if (x ->> 'qty')::numeric <> 24 or (x ->> 'per_day')::numeric <> 1 or x ->> 'rate_from' <> 'seen' or (x ->> 'days_left')::int <> 24
+     or (x ->> 'run_out')::date <> v_today + 24 then
+    raise exception 'FAIL: counted goods %', x;
+  end if;
+  raise notice 'ok - recount shows use: per day, days left, run out';
+  -- 썼어요 20 → 4롤(살 때), 내역은 최근 것부터 남은 수와 함께. 지우면 되돌아오고 되살리면 다시 줄어든다
+  v_move := (public.care_goods_move(jsonb_build_object('goods_id', v_tissue, 'type', 'use', 'qty', 20)) ->> 'id')::uuid;
+  execute item into x using public.care_goods(), v_tissue;
+  l := public.care_goods_log(v_tissue) -> 'log';
+  if (x ->> 'qty')::numeric <> 4 or not (x ->> 'low')::boolean or jsonb_array_length(l) <> 3
+     or l #>> '{0,type}' <> 'use' or (l #>> '{0,left}')::numeric <> 4 or (l #>> '{2,left}')::numeric <> 30 or (l #>> '{2,price}')::int <> 22490 then
+    raise exception 'FAIL: used goods % / %', x, l;
+  end if;
+  if public.care_cancel_goods_move(v_move) ->> 'status' <> 'cancelled' then raise exception 'FAIL: cancel goods move'; end if;
+  execute item into x using public.care_goods(), v_tissue;
+  if (x ->> 'qty')::numeric <> 24 then raise exception 'FAIL: cancelled move still counted %', x; end if;
+  if public.care_cancel_goods_move(v_move, false) ->> 'status' <> 'restored' then raise exception 'FAIL: restore goods move'; end if;
+  execute item into x using public.care_goods(), v_tissue;
+  if (x ->> 'qty')::numeric <> 4 then raise exception 'FAIL: restored move %', x; end if;
+  raise notice 'ok - use, low, log with left, cancel and restore a move';
+
+  -- 드라이 시트: 하루에 1장씩 쓴다고 적어 두면 날마다 저절로 줄어든다
+  v_sheet := (public.care_set_goods(jsonb_build_object('name', '드라이 시트', 'unit', '장', 'use_per_day', 1,
+         'first', jsonb_build_object('type', 'buy', 'qty', 200, 'on_date', v_today - 127))) ->> 'id')::uuid;
+  execute item into x using public.care_goods(), v_sheet;
+  if (x ->> 'qty')::numeric <> 73 or (x ->> 'per_day')::numeric <> 1 or x ->> 'rate_from' <> 'set' or (x ->> 'run_out')::date <> v_today + 73 then
+    raise exception 'FAIL: daily goods %', x;
+  end if;
+  raise notice 'ok - set daily use: drops by itself';
+
+  -- 쌀: 43일 전 5kg, 어제 5kg 를 다 먹음, 오늘 4kg → 42일에 5kg, 4kg 남음
+  v_rice := (public.care_set_goods(jsonb_build_object('name', '쌀', 'unit', 'kg',
+         'first', jsonb_build_object('type', 'buy', 'qty', 5, 'on_date', v_today - 43, 'note', '고시히카리 5kg'))) ->> 'id')::uuid;
+  perform public.care_goods_move(jsonb_build_object('goods_id', v_rice, 'type', 'use', 'qty', 5, 'on_date', v_today - 1, 'price', 100, 'store', '안 들어감'));
+  perform public.care_goods_move(jsonb_build_object('goods_id', v_rice, 'type', 'buy', 'qty', 4));
+  execute item into x using public.care_goods(), v_rice;
+  l := public.care_goods_log(v_rice) -> 'log';
+  if (x ->> 'qty')::numeric <> 4 or (x ->> 'per_day')::numeric <> round(5 / 42.0, 4) or (x ->> 'days_left')::int <> 33
+     or l #>> '{1,store}' is not null or l #>> '{1,price}' is not null or l #>> '{2,note}' <> '고시히카리 5kg' then
+    raise exception 'FAIL: rice % / %', x, l;
+  end if;
+  raise notice 'ok - finished a pack: rate from use, price and store only on buys';
+
+  -- 고치기, 못 넣는 것, 지우기
+  perform public.care_set_goods(jsonb_build_object('id', v_rice, 'name', '쌀(백미)', 'unit', 'kg', 'low_at', 2));
+  execute item into x using public.care_goods(), v_rice;
+  if x ->> 'name' <> '쌀(백미)' or (x ->> 'low_at')::numeric <> 2 then raise exception 'FAIL: edit goods %', x; end if;
+  begin perform public.care_goods_move(jsonb_build_object('goods_id', v_rice, 'type', 'buy', 'qty', 1, 'on_date', v_today + 1)); raise exception 'FAIL: future goods move';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.care_goods_move(jsonb_build_object('goods_id', v_rice, 'type', 'use', 'qty', 0)); raise exception 'FAIL: zero use';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.care_set_goods('{"name":"링크","url":"javascript:alert(1)"}'); raise exception 'FAIL: bad url';
+  exception when invalid_parameter_value then null; end;
+  if public.care_goods_move(jsonb_build_object('goods_id', gen_random_uuid(), 'type', 'buy', 'qty', 1)) ->> 'status' <> 'not_found' then raise exception 'FAIL: move on missing goods'; end if;
+  if public.care_cancel_goods(v_rice) ->> 'status' <> 'cancelled' then raise exception 'FAIL: cancel goods'; end if;
+  execute item into x using public.care_goods(), v_rice;
+  if x is not null or public.care_goods_log(v_rice) ->> 'status' <> 'not_found' then raise exception 'FAIL: cancelled goods still listed'; end if;
+  raise notice 'ok - edit, bad input rejected, cancel goods';
+end $$;
+do $$ begin
+  perform public.care_goods_walk(gen_random_uuid());
+  raise exception 'FAIL: goods walk callable';
+exception when insufficient_privilege then raise notice 'ok - goods inner function is not callable directly';
+end $$;
+reset role;
+
+-- ── Claude 커넥터로 집안 물건(042): OAuth 토큰은 care_agent_* 로만, 이름으로 찾아 넣는다 ──
+insert into public.care_agent_config values ('client_id', 'test-client') on conflict (key) do update set value = excluded.value;
+insert into public.care_agent_access (user_id, level) values ('11111111-1111-1111-1111-111111111111', 'read')
+  on conflict (user_id) do update set level = excluded.level;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '{"client_id":"test-client"}';
+do $$ begin
+  perform public.care_goods();
+  raise exception 'FAIL: oauth token read board goods';
+exception when insufficient_privilege then raise notice 'ok - oauth token cannot call the board goods function';
+end $$;
+do $$
+declare r jsonb;
+begin
+  r := public.care_agent_goods();
+  if jsonb_array_length(r -> 'items') < 2 then raise exception 'FAIL: agent goods list %', r; end if;
+  begin perform public.care_agent_goods_record('{"name":"달걀","type":"buy","qty":30}'); raise exception 'FAIL: read level wrote goods';
+  exception when insufficient_privilege then null; end;
+  raise notice 'ok - agent reads goods, read level cannot write';
+end $$;
+reset role;
+update public.care_agent_access set level = 'write' where user_id = '11111111-1111-1111-1111-111111111111';
+set role authenticated;
+do $$
+declare
+  r jsonb; v_move uuid;
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  -- 없는 물건을 '썼어요'로는 만들지 않는다. '샀어요'면 새로 만든다
+  if public.care_agent_goods_record('{"name":"달걀","type":"use","qty":8}') ->> 'status' <> 'not_found' then raise exception 'FAIL: use on missing goods'; end if;
+  r := public.care_agent_goods_record(jsonb_build_object('name', '달걀', 'type', 'buy', 'qty', 30, 'unit', '알', 'on_date', v_today - 4, 'price', 9990, 'store', '코스트코 고척점', 'note', '동물복지란 30구'));
+  if r ->> 'status' <> 'saved' or not (r ->> 'created')::boolean or r #>> '{item,unit}' <> '알' or (r #>> '{item,qty}')::numeric <> 30
+     or (r #>> '{item,last_buy,price}')::int <> 9990 then
+    raise exception 'FAIL: agent buy new goods %', r;
+  end if;
+  -- 띄어쓰기가 달라도, 이름의 일부만 말해도 같은 물건. 하루에 쓰는 수도 같이 적을 수 있다
+  r := public.care_agent_goods_record('{"name":"달 걀","type":"use","qty":8}');
+  v_move := (r ->> 'move_id')::uuid;
+  if r ->> 'status' <> 'saved' or (r ->> 'created')::boolean or (r #>> '{item,qty}')::numeric <> 22 or (r #>> '{item,per_day}')::numeric <> 2 then
+    raise exception 'FAIL: agent use %', r;
+  end if;
+  if public.care_agent_goods_undo(v_move) ->> 'status' <> 'cancelled' then raise exception 'FAIL: agent undo'; end if;
+  r := public.care_agent_goods_record('{"name":"시트","type":"count","qty":70,"use_per_day":2}');
+  if r ->> 'status' <> 'saved' or r #>> '{item,name}' <> '드라이 시트' or (r #>> '{item,qty}')::numeric <> 70 or (r #>> '{item,use_per_day}')::numeric <> 2 then
+    raise exception 'FAIL: agent partial name %', r;
+  end if;
+  raise notice 'ok - agent records by name: create on buy, match loosely, undo, set daily use';
+  -- 여럿이 걸리면 고르게 한다
+  perform public.care_agent_goods_record('{"name":"주방 세제","type":"buy","qty":1}');
+  perform public.care_agent_goods_record('{"name":"세탁 세제","type":"buy","qty":1}');
+  r := public.care_agent_goods_record('{"name":"세제","type":"use","qty":1}');
+  if r ->> 'status' <> 'ambiguous' or jsonb_array_length(r -> 'candidates') <> 2 then raise exception 'FAIL: agent ambiguous %', r; end if;
+  begin perform public.care_agent_goods_record('{"name":"세제","type":"buy","qty":1,"url":"ftp://x"}'); raise exception 'FAIL: agent bad url';
+  exception when invalid_parameter_value then null; end;
+  raise notice 'ok - agent asks when several goods match, rejects bad input';
+end $$;
+set request.jwt.claims = '';
+reset role;

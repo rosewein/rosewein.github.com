@@ -98,6 +98,7 @@ albam/
 │  ├─ solid-plan.js        이유식 식단표(12/21~1/19): 날짜별 메뉴·새 재료, 큐브 만드는 날. 통계 > 이유식 탭에 오늘 메뉴로 띄운다 (순수 함수)
 │  ├─ todos.js             할 일: 다음 날짜 nextDue()·글 repeatText()·dueText()·묶기 groupTodos()·칸 → 저장 buildTodo()(순수 함수), 받은 목록 createTodoStore()
 │  ├─ stock.js             재고(기저귀·분유): 합계·며칠분·주문할 날 summarize()·글 summaryText()·칸 → 저장 buildStockItem()(순수 함수), 받은 재고 createStockStore()
+│  ├─ goods.js             집안 물건 재고: 들고 남 따라가기 walkGoods()·글 goodsHint()·logLine()·칸 → 저장 buildGoods()·buildGoodsMove()(순수 함수), 받은 것 createGoodsStore()
 │  ├─ growth.js            성장 백분위: 체중·키를 WHO 기준으로, 기본 나이·교정 나이 (순수 함수)
 │  ├─ growth-data.js       WHO 성장 기준 0~24개월 월별 L·M·S (tools/make_growth_data.py 가 만듦)
 │  ├─ voice-parse.js       음성 문장 → 기록 (순수 함수)
@@ -176,6 +177,8 @@ albam/
 │  ├─ 029_calendar.sql      아이폰 캘린더 가져오기: care_calendars · care_calendar_events, care_upcoming()·care_appointments() 에 섞기. 설정은 docs/CALENDAR.md
 │  ├─ 030_calendar_merge.sql 알밤보드 일정과 캘린더 일정이 같은 날 같은 일(접종끼리·검진끼리)이면 한 줄로: care_event_topic, care_upcoming()·care_appointments() 다시 정의
 │  ├─ 031_stock.sql         재고(기저귀 단계별·분유) care_stock_items · care_stock_moves · care_stock() · care_set_stock_item() · care_stock_move() · care_stock_arrive() · care_use_stock_item() · care_cancel_stock_item() · care_set_stock_days()
+│  ├─ 041_goods.sql         집안 물건 재고 care_goods · care_goods_moves · care__goods() · care_goods() · care_goods_log() · care_set_goods() · care_goods_move() · care_cancel_goods_move() · care_cancel_goods()
+│  ├─ 042_agent_goods.sql   Claude 커넥터로 집안 물건 care_agent_goods() · care_agent_goods_record() · care_agent_goods_undo()
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)
@@ -378,6 +381,16 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - `care_stock() → {"today", "lead_days", "spare_days", "rates": {"diaper": 7.9, "formula": 905}, "items": [{id, kind, name, size, state, qty, coming, counted_qty, counted_at, used, per, pack_g, scoop_g, orders}]}`. `rates` 는 어제까지 7일의 하루 평균(기저귀 기록 수, 분유 수유량 ml), `per` 는 분유 한 통으로 타는 완성량(ml). 합계·며칠분·주문할 날은 화면이 센다(`src/stock.js summarize`): 주문할 날 = (지금 있는 것 + 오는 중)을 다 쓰는 날 − (배송 `stock_lead_days` + 여유 `stock_spare_days`, `care_settings`).
 - `care_use_stock_item(id)`: 같은 종류의 다른 품목으로 바꿔 쓰기. 쓰던 것은 그때 남은 수로 세어 넣어 굳힌다. `care_stock_arrive(id, arrived)`: 오는 중 → 들어옴(false 는 되돌리기).
 - 폰 화면은 할 일·일정 쪽 맨 위(`m/stock.js`). 품목을 넣은 종류만 보인다. "주문할 날에 오늘 할 일로 띄우기"는 아직 없다. 종류를 늘릴 때는 `care_stock_items.kind` 의 check, `care_stock_qty()` 의 소모 계산, `src/stock.js` 의 `KINDS`·`UNIT` 에 더한다.
+
+**집안 물건 재고**(041): 화장지·세제·쌀처럼 기록으로는 줄지 않는 것. 기저귀·분유(031)와 셈이 달라 표를 따로 둔다(`care_goods`, `care_goods_moves`).
+
+- 들고 남은 세 가지: `buy` 샀어요(값 `price`·산 곳 `store`를 같이) / `use` 썼어요 / `count` 다시 세기. 날짜(`on_date`)는 지난 날로도 넣는다.
+- 남은 수는 날짜 순으로 따라가며 센다(`care_goods_walk`, 0 아래로는 안 내려간다). 센 날에는 센 수로 맞추고, 셈보다 적으면 그만큼 쓴 것으로 친다.
+- 하루에 쓰는 수(`per_day`): 물건에 `use_per_day`를 적어 두면 그 수이고 날마다 저절로 줄어든다(`rate_from` = `set`). 없으면 쓴 수 ÷ (처음 적은 날 ~ 마지막으로 쓴 것이 드러난 날)(`seen`). 쓴 것이 드러난 적이 없으면 null.
+- `care_goods() → {"today", "items": [{id, name, unit, place, low_at, url, use_per_day, qty, low, per_day, rate_from, days_left, run_out, last_buy}]}`. `low` 는 남은 수가 `low_at` 이하(살 때).
+- `care_goods_log(id)` 는 최근 것부터 60건, 줄마다 그 뒤 남은 수(`left`). 잘못 넣은 줄은 `care_cancel_goods_move(id)`(취소 표시), `false` 로 되살린다.
+- 폰 화면은 할 일·일정 쪽의 재고 아래(`m/goods.js`). 줄의 [−1] 은 오늘 하나 썼어요. 미리 보기는 `src/goods.js` 의 `walkGoods` 로 같은 셈을 한다. "살 것" 모아 보기는 아직 없다.
+- Claude 커넥터(042, `albam-mcp` 의 `albam_goods` · `albam_goods_record` · `albam_goods_undo`): "오늘 화장지 30롤을 코스트코에서 샀어"를 말로 넣는다. `care_agent_goods_record(p)` 가 이름으로 물건을 찾고(띄어쓰기 무시, 일부만 말해도 됨) 없으면 산 것·센 것일 때 새로 만든다. 여럿이 걸리면 `ambiguous` 로 후보를 돌려준다.
 
 **할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
 - `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).
