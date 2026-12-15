@@ -66,6 +66,22 @@ export function buildAppointment({ id = null, on_date, at_time, title, place, it
   return { p };
 }
 
+/**
+ * 끝낸 때 칸(날짜 + 시각) 읽기(순수 함수). 새 할 일은 둘 다 비우면 안 끝낸 일, 시각만 넣으면 오늘.
+ * 고칠 때는 그대로면 null(안 바꿈). 치다 만 칸(bad)은 빈 것으로 넘기지 않고 알린다
+ * @param {{date: string, time: string, bad?: boolean, today: string, was?: string}} a  was: 고치기 전 값 'YYYY-MM-DDTHH:MM'(새 할 일이면 '')
+ * @returns {{at: Date|null, error?: string}}
+ */
+export function readDoneAt({ date, time, bad = false, today, was = '' }) {
+  if (bad) return { at: null, error: '끝낸 때를 끝까지 넣어 주세요(오전/오후·시·분)' };
+  if (!was && !date && !time) return { at: null };
+  if (!time) return { at: null, error: '끝낸 시각도 넣어 주세요' };
+  const value = `${date || today}T${time}`;
+  if (was && value === was) return { at: null };
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? { at: null, error: '끝낸 때를 다시 넣어 주세요' } : { at };
+}
+
 /** 캘린더 일정 제목에서 맞을 백신을: "독감 2차 접종" → ['독감 2차'], "세훈이 6개월 접종" → [](순수 함수) */
 export const itemsFromTitle = (title) => [...String(title || '').matchAll(/([가-힣A-Za-z][가-힣A-Za-z0-9]*)\s*(\d+)\s*차/g)].map((m) => `${m[1]} ${m[2]}차`);
 
@@ -254,8 +270,9 @@ export function setupPlan(ctx) {
     // 새로 넣을 때도 칸이 있다: 이미 한 일을 적어 두는 것이면 끝낸 때를 넣는다(비우면 할 일로 남는다)
     $('#todoDoneField').hidden = !done && !!t;
     $('#todoDoneLabel').textContent = !t ? '이미 끝냈으면 끝낸 때(비우면 할 일로 남아요)' : t.repeat ? '끝낸 때(같은 날 안에서)' : '끝낸 때';
-    $('#todoDoneAt').value = doneAtWas;
-    $('#todoDoneAt').max = toLocalInput(ctx.now());
+    $('#todoDoneDate').value = doneAtWas.slice(0, 10);
+    $('#todoDoneTime').value = doneAtWas.slice(11);
+    $('#todoDoneDate').max = dayKey(ctx.now());
     renderTodoForm();
     todoDialog.showModal();
   }
@@ -281,9 +298,11 @@ export function setupPlan(ctx) {
       due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category });
     if (error) { $('#todoMsg').textContent = error; return; }
     // 끝낸 때를 바꿨으면 그것도. 못 읽는 값이면 저장 전에 알린다
-    const raw = $('#todoDoneAt').value;
-    const doneAt = (editingTodo ? doneAtWas && raw !== doneAtWas : raw) ? new Date(raw) : null;
-    if (doneAt && Number.isNaN(doneAt.getTime())) { $('#todoMsg').textContent = '끝낸 때를 넣어 주세요'; return; }
+    if ($('#todoDate').validity.badInput) { $('#todoMsg').textContent = '날짜를 끝까지 넣어 주세요(연·월·일). 없으면 비워 두세요'; return; }
+    const read = $('#todoDoneField').hidden ? { at: null } : readDoneAt({ date: $('#todoDoneDate').value, time: $('#todoDoneTime').value,
+      bad: $('#todoDoneDate').validity.badInput || $('#todoDoneTime').validity.badInput, today: dayKey(ctx.now()), was: editingTodo ? doneAtWas : '' });
+    if (read.error) { $('#todoMsg').textContent = read.error; return; }
+    const doneAt = read.at;
     if (doneAt && doneAt > ctx.now()) { $('#todoMsg').textContent = DONE_AT_ERROR.future_time; return; }
     // 새 되풀이 할 일을 끝낸 것으로 넣을 때는 오늘 끝낸 것만(지난날이면 다음 할 날짜가 어긋난다)
     if (doneAt && !editingTodo && p.repeat && dayKey(doneAt) !== dayKey(ctx.now())) { $('#todoMsg').textContent = '되풀이 할 일은 오늘 끝낸 것만 넣을 수 있어요'; return; }
@@ -389,6 +408,8 @@ export function setupPlan(ctx) {
   $('#apptClose').addEventListener('click', () => dialog.close());
   $('#apptForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    // 치다 만 시각은 빈 것으로 저장하지 않는다(PC 에서 자판으로 넣을 때)
+    if ($('#apptTime').validity.badInput) { $('#apptMsg').textContent = '시각을 끝까지 넣어 주세요(오전/오후·시·분). 모르면 비워 두세요'; return; }
     const { p, error } = buildAppointment({ id: editing?.id, on_date: $('#apptDate').value, at_time: $('#apptTime').value, title: $('#apptName').value,
       place: $('#apptPlace').value, items: $('#apptItems').value, note: $('#apptNote').value });
     if (error) { $('#apptMsg').textContent = error; return; }

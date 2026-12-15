@@ -330,7 +330,10 @@
     <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
     <label class="field"><span>메모</span><input type="text" id="todoNote" autocomplete="off"></label>
     <!-- 끝낸 할 일을 고칠 때: ○ 를 나중에 눌렀으면 실제로 한 때로 바꾼다(supabase/039). 새로 넣을 때: 이미 한 일이면 끝낸 때를 넣는다 -->
-    <label class="field" id="todoDoneField" hidden><span id="todoDoneLabel">끝낸 때</span><input type="datetime-local" id="todoDoneAt"></label>
+    <!-- 날짜와 시각을 따로 둔다: PC 에서 자판으로 넣을 때 한 칸(datetime-local)은 연·월·일·오전/오후·시·분을 다 채워야 값이 되어, 시각만 치면 빈 것으로 저장됐다 -->
+    <div class="field" id="todoDoneField" hidden><span id="todoDoneLabel">끝낸 때</span>
+      <div class="two"><input type="date" id="todoDoneDate" aria-label="끝낸 날"><input type="time" id="todoDoneTime" aria-label="끝낸 시각"></div>
+    </div>
     <div class="hint warn" id="todoMsg"></div>
     <div class="row">
       <button type="button" class="btn" id="todoClose">닫기</button>

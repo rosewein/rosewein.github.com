@@ -1313,11 +1313,11 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#noticeText') === '끝냈어요 · 기저귀 사기', '한 번짜리를 끝냄');
   // 끝낸 할 일은 고치기 창에서 끝낸 때도 바꿀 수 있다(039): 미래는 안 되고, 어제로 옮기면 오늘 '끝낸 것'에서 빠진다
   await page.click('#todoList [aria-label="기저귀 사기 고치기"]');
-  check(await page.isVisible('#todoDoneField') && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(await page.inputValue('#todoDoneAt')), `끝낸 할 일 고치기: 끝낸 때 칸 (${await page.inputValue('#todoDoneAt')})`);
+  check(await page.isVisible('#todoDoneField') && /^\d{4}-\d\d-\d\d$/.test(await page.inputValue('#todoDoneDate')) && /^\d\d:\d\d$/.test(await page.inputValue('#todoDoneTime')), `끝낸 할 일 고치기: 끝낸 때 칸 (${await page.inputValue('#todoDoneDate')} ${await page.inputValue('#todoDoneTime')})`);
   const localInput = (ms) => page.evaluate((t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }, ms);
-  await page.fill('#todoDoneAt', await localInput(Date.now() + 3600000));
-  check(await page.$eval('#todoDoneAt', (n) => n.validity.rangeOverflow), '끝낸 때를 미래로는 못 넣음(칸이 막는다)');
-  await page.fill('#todoDoneAt', await localInput(Date.now() - 86400000));
+  await page.fill('#todoDoneDate', (await localInput(Date.now() + 86400000)).slice(0, 10));
+  check(await page.$eval('#todoDoneDate', (n) => n.validity.rangeOverflow), '끝낸 때를 미래로는 못 넣음(칸이 막는다)');
+  await page.fill('#todoDoneDate', (await localInput(Date.now() - 86400000)).slice(0, 10));
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => !document.querySelector('#todo').open && !/기저귀 사기/.test(document.querySelector('#todoList').textContent));
   check(true, '끝낸 때를 어제로 바꾸면 오늘 끝낸 것에서 빠짐');
@@ -1326,9 +1326,14 @@ async function phoneFlow(browser, base) {
   await page.click('#todoClose');
   // 넣을 때 끝낸 때를 같이 넣으면 바로 끝낸 일로 들어간다
   await page.click('#todoAdd');
-  check(await page.isVisible('#todoDoneField') && await page.inputValue('#todoDoneAt') === '' && /이미 끝냈으면/.test(await text(page, '#todoDoneLabel')), '할 일 넣기 창: 끝낸 때 칸은 비어 있음');
+  check(await page.isVisible('#todoDoneField') && await page.inputValue('#todoDoneDate') === '' && await page.inputValue('#todoDoneTime') === '' && /이미 끝냈으면/.test(await text(page, '#todoDoneLabel')), '할 일 넣기 창: 끝낸 때 칸은 비어 있음');
   await page.fill('#todoName', '쓰레기 버리기');
-  await page.fill('#todoDoneAt', await localInput(Date.now() - 60000));
+  // 날짜만 넣으면 시각도 넣으라고 알린다(빈 것으로 저장하지 않는다)
+  const minuteAgo = await localInput(Date.now() - 60000);
+  await page.fill('#todoDoneDate', minuteAgo.slice(0, 10));
+  await page.click('#todoForm button[type=submit]');
+  check(await text(page, '#todoMsg') === '끝낸 시각도 넣어 주세요' && await page.isVisible('#todo'), '끝낸 날만 넣으면 시각을 물음');
+  await page.fill('#todoDoneTime', minuteAgo.slice(11));
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => /✓쓰레기 버리기/.test(document.querySelector('#todoList').textContent));
   check(await text(page, '#noticeText') === '끝낸 일로 넣었어요', `끝낸 때를 넣으면 끝낸 일로 (${await text(page, '#noticeText')})`);

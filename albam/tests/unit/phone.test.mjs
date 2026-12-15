@@ -234,3 +234,17 @@ test('게움 칸: 오늘 몇 번 · 마지막이 언제', async () => {
   assert.equal(spitText([at(9, 5), at(13, 25), at(11, 0)], now), '오늘 3번 · 35분 전(13:25)');
   assert.equal(spitText([now], now), '오늘 1번 · 방금(14:00)');
 });
+
+test('끝낸 때 칸 읽기: 시각만 넣으면 오늘, 치다 만 칸은 알린다', async () => {
+  const { readDoneAt } = await import('../../m/plan.js');
+  const today = '2026-12-15';
+  assert.deepEqual(readDoneAt({ date: '', time: '', today }), { at: null });
+  assert.equal(readDoneAt({ date: '', time: '09:30', today }).at.getTime(), new Date('2026-12-15T09:30').getTime());
+  assert.equal(readDoneAt({ date: '2026-12-14', time: '21:05', today }).at.getTime(), new Date('2026-12-14T21:05').getTime());
+  assert.equal(readDoneAt({ date: '2026-12-14', time: '', today }).error, '끝낸 시각도 넣어 주세요');
+  assert.match(readDoneAt({ date: '', time: '', bad: true, today }).error, /끝까지/);
+  // 고칠 때: 그대로면 안 바꿈, 비우면 알림
+  assert.deepEqual(readDoneAt({ date: '2026-12-15', time: '08:00', today, was: '2026-12-15T08:00' }), { at: null });
+  assert.equal(readDoneAt({ date: '2026-12-15', time: '07:10', today, was: '2026-12-15T08:00' }).at.getTime(), new Date('2026-12-15T07:10').getTime());
+  assert.equal(readDoneAt({ date: '2026-12-15', time: '', today, was: '2026-12-15T08:00' }).error, '끝낸 시각도 넣어 주세요');
+});
