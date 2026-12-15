@@ -1,7 +1,7 @@
 // 이유식 식단표(src/solid-plan.js): 식단 문서(12/21~1/19)의 날짜·새 재료와 맞는지 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLAN, COOK, solidPlanFor, solidCookFor, solidMenuText, solidPlanView, solidDayLabel } from '../../src/solid-plan.js';
+import { PLAN, COOK, solidPlanFor, solidCookFor, solidMenuText, solidPlanView, solidDayLabel, solidPieces } from '../../src/solid-plan.js';
 
 test('30일: 12/21(월)에 시작해 1/19(화)에 끝나고, 해를 넘겨도 날짜가 이어진다', () => {
   assert.equal(PLAN.length, 30);
@@ -52,9 +52,14 @@ test('이유식 탭에 띄울 것: 시작 전, 하는 중, 끝난 뒤', () => {
   assert.equal(solidPlanView('2027-01-20'), null);
 });
 
-test('거실 화면 이유식 탭 아랫줄: 오늘 메뉴, 식단표 밖이면 null(평균 글 그대로)', async () => {
-  const { solidFoot } = await import('../../src/ui/stats.js');
-  assert.deepEqual(solidFoot('2026-12-25'), [['오늘 ', ''], ['쌀죽 15 + 소고기 10, 애호박 5', 'val'], [' · ', ''], ['새 애호박', 'acc']]);
-  assert.deepEqual(solidFoot('2026-12-26'), [['오늘 ', ''], ['쌀죽 15 + 소고기 10, 애호박 5', 'val']]);
-  assert.equal(solidFoot('2026-12-20'), null);
+test('한 줄 조각: 새 재료가 든 칸만 주황(acc)', () => {
+  const acc = (day) => solidPieces(solidPlanFor(day)).filter(([, c]) => c === 'acc').map(([t]) => t);
+  assert.deepEqual(solidPieces(solidPlanFor('2026-12-25')), [['쌀죽 15', ''], [' + ', ''], ['소고기 10', ''], [', ', ''], ['애호박 5', 'acc']]);
+  assert.equal(solidPieces(solidPlanFor('2027-01-13')).map(([t]) => t).join(''), solidMenuText(solidPlanFor('2027-01-13')));
+  assert.deepEqual(acc('2026-12-21'), ['쌀죽 5~10']);
+  assert.deepEqual(acc('2026-12-26'), []);
+  assert.deepEqual(acc('2026-12-29'), ['쌀오트밀(3:1) 30']);
+  assert.deepEqual(acc('2027-01-02'), ['감자 5', '단호박 5']);
+  assert.deepEqual(acc('2027-01-04'), ['밀가루 1~2g']);
+  assert.deepEqual(acc('2027-01-12'), ['땅콩버터 1~2g']);
 });

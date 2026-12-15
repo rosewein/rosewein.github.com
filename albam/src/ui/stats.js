@@ -8,10 +8,8 @@
 //   │💩2 ││💩0 │      │💩2 │   주황 칸: 하루 수유량(ml) / 대변 있는 횟수 / 낮잠 시간
 //   │▬── ││─── │      │▬▬─ │   아래 막대: 수유는 7일 중 가장 많은 날 대비, 기저귀·잠은 전체 중 주황 칸의 몫
 //   지난 6일 평균 6.7회 · 대변 1.2회
-//   이유식 탭의 아랫줄은 식단표(src/solid-plan.js)에 오늘이 있으면 오늘 메뉴: 오늘 쌀죽 15 + 소고기 10, 애호박 5 · 새 애호박
 
 import { $, $$, el } from './dom.js';
-import { solidPlanFor, solidMenuText } from '../solid-plan.js';
 
 /**
  * @typedef {Object} Card
@@ -72,17 +70,6 @@ const METRICS = {
 };
 
 /**
- * 이유식 탭 아랫줄에 띄울 오늘 메뉴 조각(순수 함수). 식단표에 없는 날이면 null
- * @param {string} day 'YYYY-MM-DD'
- * @returns {[string, string][]|null}
- */
-export function solidFoot(day) {
-  const p = solidPlanFor(day);
-  if (!p) return null;
-  return [['오늘 ', ''], [solidMenuText(p), 'val'], ...(p.isNew ? [[' · ', ''], [`새 ${p.isNew}`, 'acc']] : [])];
-}
-
-/**
  * 카드 값 만들기(순수 함수). days 는 날짜 오름차순, 마지막이 오늘.
  * @param {import('../api/index.js').DayStat[]} days
  * @param {'feed'|'solid'|'diaper'|'sleep'} metric
@@ -135,9 +122,7 @@ export function setupStats(ctx) {
         ...(c.icon ? [el('span', { className: `spr ico ico-${c.icon}` })] : [el('span', {}, c.badgeText)]),
         el('span', {}, c.badge)),
       el('div', { className: 'meter' }, el('div', { className: 'fill', style: { width: `${Math.round(c.bar * 100)}%` } })))));
-    const d = new Date();
-    const menu = metric === 'solid' ? solidFoot(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) : null;
-    $('#statsFoot').replaceChildren(...pieces(menu ?? foot));
+    $('#statsFoot').replaceChildren(...pieces(foot));
   }
 
   /** 서버에서 다시 받기. 안 되면 마지막으로 받은 것을 보여 주고 알린다 */
