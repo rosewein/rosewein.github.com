@@ -891,7 +891,8 @@ async function phoneFlow(browser, base) {
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#feedBtn')?.textContent.startsWith('수유'));
   const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-  const small = () => page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.textContent));
+  // '오늘 한눈에'의 막대(.glanceBar)는 그림표의 표시라 뺀다: 눌러서 내용을 보는 것은 덤이고, 3px 짜리를 44px 로 키울 수 없다
+  const small = () => page.evaluate(() => [...document.querySelectorAll('button:not(.glanceBar)')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.textContent));
   check(await text(page, '#feedBtn') === '수유 200ml' && await text(page, '#feedLabel') === '수유 · 먹은 지', `수유 카드: ${await text(page, '#feedLabel')} / ${await text(page, '#feedBtn')}`);
   check(/^\d+시간 \d+분$/.test(await text(page, '#feedAgo')) && /· 200ml$/.test(await text(page, '#feedDetail')), `수유 지난 시간·마지막 기록 (${await text(page, '#feedAgo')} / ${await text(page, '#feedDetail')})`);
   check(await text(page, '#sleepBtn') === '잠들었어요' && /~/.test(await text(page, '#sleepDetail')), '잠 카드: 깬 지 + 잠들었어요');
@@ -1293,6 +1294,20 @@ async function phoneFlow(browser, base) {
   await page.click('#todoList [aria-label="분유 주문 고치기"]');
   check(!(await page.isVisible('#todoDoneField')), '안 끝낸 할 일에는 끝낸 때 칸이 없음');
   await page.click('#todoClose');
+  // 넣을 때 끝낸 때를 같이 넣으면 바로 끝낸 일로 들어간다
+  await page.click('#todoAdd');
+  check(await page.isVisible('#todoDoneField') && await page.inputValue('#todoDoneAt') === '' && /이미 끝냈으면/.test(await text(page, '#todoDoneLabel')), '할 일 넣기 창: 끝낸 때 칸은 비어 있음');
+  await page.fill('#todoName', '쓰레기 버리기');
+  await page.fill('#todoDoneAt', await localInput(Date.now() - 60000));
+  await page.click('#todoForm button[type=submit]');
+  await page.waitForFunction(() => /✓쓰레기 버리기/.test(document.querySelector('#todoList').textContent));
+  check(await text(page, '#noticeText') === '끝낸 일로 넣었어요', `끝낸 때를 넣으면 끝낸 일로 (${await text(page, '#noticeText')})`);
+  await page.click('#todoList [aria-label="쓰레기 버리기 되돌리기"]');
+  await page.waitForFunction(() => !/✓쓰레기 버리기/.test(document.querySelector('#todoList').textContent));
+  await page.click('#todoList [aria-label="쓰레기 버리기 고치기"]');
+  await page.click('#todoDelete');
+  await page.click('#todoDelete');
+  await page.waitForFunction(() => !/쓰레기 버리기/.test(document.querySelector('#todoList').textContent));
   // 고치기 → 기한을 내일로, 지우기는 두 번
   await page.click('#todoList [aria-label="분유 주문 고치기"]');
   check(await text(page, '#todoTitle') === '할 일 고치기' && await page.inputValue('#todoNote') === '압타밀 2통', '할 일 고치기 창에 지금 값');

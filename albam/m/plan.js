@@ -251,8 +251,9 @@ export function setupPlan(ctx) {
     // 끝낸 할 일이면 끝낸 때도 고칠 수 있다(되풀이는 같은 날 안에서)
     const done = !!t && isDone(t, ctx.todos.today()) && !!t.done_at;
     doneAtWas = done ? toLocalInput(new Date(t.done_at)) : '';
-    $('#todoDoneField').hidden = !done;
-    $('#todoDoneLabel').textContent = t?.repeat ? '끝낸 때(같은 날 안에서)' : '끝낸 때';
+    // 새로 넣을 때도 칸이 있다: 이미 한 일을 적어 두는 것이면 끝낸 때를 넣는다(비우면 할 일로 남는다)
+    $('#todoDoneField').hidden = !done && !!t;
+    $('#todoDoneLabel').textContent = !t ? '이미 끝냈으면 끝낸 때(비우면 할 일로 남아요)' : t.repeat ? '끝낸 때(같은 날 안에서)' : '끝낸 때';
     $('#todoDoneAt').value = doneAtWas;
     $('#todoDoneAt').max = toLocalInput(ctx.now());
     renderTodoForm();
@@ -280,9 +281,24 @@ export function setupPlan(ctx) {
       due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category });
     if (error) { $('#todoMsg').textContent = error; return; }
     // 끝낸 때를 바꿨으면 그것도. 못 읽는 값이면 저장 전에 알린다
-    const doneAt = doneAtWas && $('#todoDoneAt').value !== doneAtWas ? new Date($('#todoDoneAt').value) : null;
+    const raw = $('#todoDoneAt').value;
+    const doneAt = (editingTodo ? doneAtWas && raw !== doneAtWas : raw) ? new Date(raw) : null;
     if (doneAt && Number.isNaN(doneAt.getTime())) { $('#todoMsg').textContent = '끝낸 때를 넣어 주세요'; return; }
-    try { await ctx.api.setTodo(p); } catch (err) { $('#todoMsg').textContent = '저장 못 했어요. 연결을 확인해 주세요'; return; }
+    if (doneAt && doneAt > ctx.now()) { $('#todoMsg').textContent = DONE_AT_ERROR.future_time; return; }
+    // 새 되풀이 할 일을 끝낸 것으로 넣을 때는 오늘 끝낸 것만(지난날이면 다음 할 날짜가 어긋난다)
+    if (doneAt && !editingTodo && p.repeat && dayKey(doneAt) !== dayKey(ctx.now())) { $('#todoMsg').textContent = '되풀이 할 일은 오늘 끝낸 것만 넣을 수 있어요'; return; }
+    let saved;
+    try { saved = await ctx.api.setTodo(p); } catch (err) { $('#todoMsg').textContent = '저장 못 했어요. 연결을 확인해 주세요'; return; }
+    if (doneAt && !editingTodo) {
+      // 넣자마자 끝냄으로, 끝낸 때는 넣은 시각으로. 여기서 막히면 할 일은 이미 들어갔으니 창을 닫고 알린다(다시 저장하면 두 번 들어간다)
+      let r = null;
+      try { await ctx.api.doneTodo(saved.id, true); r = await ctx.api.setTodoDoneAt(saved.id, doneAt.toISOString()); } catch (err) { /* 아래에서 알린다 */ }
+      todoDialog.close();
+      if (r?.status === 'saved') ctx.notify('끝낸 일로 넣었어요');
+      else ctx.notify(`할 일은 넣었는데 끝낸 때를 못 넣었어요${r ? ` · ${DONE_AT_ERROR[r.status] || ''}` : ''}`, 'warn');
+      await loadTodos();
+      return;
+    }
     if (doneAt) {
       let r;
       try { r = await ctx.api.setTodoDoneAt(editingTodo.id, doneAt.toISOString()); } catch (err) { $('#todoMsg').textContent = '끝낸 때를 못 바꿨어요. 연결을 확인해 주세요'; return; }

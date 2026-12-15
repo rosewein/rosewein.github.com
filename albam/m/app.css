@@ -213,7 +213,7 @@ body.light { --corrected: #3f5fae; }
 .todo .left { flex: none; font-size: 13px; color: var(--dim); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .todo.over .left { color: var(--warn); font-weight: 600; }
 .todo.done .name { color: var(--dim); text-decoration: line-through; }
-.todo .again { flex: none; min-width: 44px; height: 36px; padding: 0 10px; border: 1px solid var(--line-hi); border-radius: 18px; background: none; color: var(--text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.todo .again { flex: none; min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid var(--line-hi); border-radius: 22px; background: none; color: var(--text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .todo .again:active { background: var(--btn-press); }
 .seg.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .seg.seven button { padding: 0; }
