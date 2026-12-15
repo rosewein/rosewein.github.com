@@ -61,7 +61,7 @@ const MESSAGES: Record<string, string> = {
   need_delete: '이 계정은 할 일을 지울 수 없어요.',
   bad_todo: '할 일 내용이 맞지 않아요. 제목은 1~60자이고, 반복 설정이 올바른지 확인해 주세요.',
   no_id_on_add: '새 할 일을 넣을 때는 id 를 주지 않아요.',
-  bad_goods: '집안 물건 내용이 맞지 않아요. 이름은 1~40자, 수는 0~5000, 날짜는 오늘까지, 상품 주소는 http 로 시작해야 해요.',
+  bad_goods: '집안 물건 내용이 맞지 않아요. 이름은 1~40자, 분류는 10자까지, 수는 0~5000, 날짜는 오늘까지, 상품 주소는 http 로 시작해야 해요.',
 };
 
 function text(value: unknown, isError = false) {
@@ -96,7 +96,7 @@ const DONE_STATUS = '결과 status: done(완료, 반복이면 due_date 가 다�
 
 function buildServer(db: SupabaseClient) {
   const server = new McpServer(
-    { name: 'albam-board', version: '0.5.0' },
+    { name: 'albam-board', version: '0.6.0' },
     {
       instructions:
         '알밤보드는 이지·준희 가족의 할 일 보드이자 집안 물건 재고 장부다. 날짜는 한국 시간(Asia/Seoul) 기준이다. ' +
@@ -219,7 +219,7 @@ function buildServer(db: SupabaseClient) {
 
   server.registerTool('albam_goods', {
     title: '집안 물건 재고 보기',
-    description: '집안 물건(화장지·세제·쌀 등)의 남은 수(qty)·세는 말(unit)·하루에 쓰는 수(per_day)·다 떨어질 날(run_out)·마지막으로 산 것(last_buy)·살 때인지(low)를 본다. ' +
+    description: '집안 물건(화장지·세제·쌀 등)의 남은 수(qty)·세는 말(unit)·하루에 쓰는 수(per_day)·다 떨어질 날(run_out)·마지막으로 산 것(last_buy)·살 때인지(low)·분류(place)를 본다. ' +
       '넣기 전에 물건 이름과 단위를 확인할 때도 쓴다.',
     inputSchema: {},
     annotations: { readOnlyHint: true },
@@ -242,10 +242,11 @@ function buildServer(db: SupabaseClient) {
       unit: z.string().max(6).optional().describe('세는 말(롤·장·팩·kg·L·알). 새 물건을 만들 때 준다'),
       use_per_day: z.number().positive().max(5000).optional().describe('사용자가 "하루에 몇 개씩 쓴다"고 말했을 때만. 적으면 날마다 저절로 줄어든다'),
       url: z.string().url().max(500).optional().describe('상품 주소(http 로 시작)'),
+      category: z.string().max(10).optional().describe('분류: 아기용 / 식재료 / 생필품 / 세탁·청소 가운데 맞는 것(다른 말도 됨). 새 물건을 만들 때 준다. 있는 물건의 분류를 바꿀 때도 준다'),
     },
   }, async (args: Record<string, unknown>) => {
     const p: Record<string, unknown> = {};
-    for (const k of ['name', 'type', 'qty', 'on_date', 'price', 'store', 'note', 'unit', 'use_per_day', 'url']) {
+    for (const k of ['name', 'type', 'qty', 'on_date', 'price', 'store', 'note', 'unit', 'use_per_day', 'url', 'category']) {
       if (args[k] !== undefined) p[k] = args[k];
     }
     return call(db, 'care_agent_goods_record', { p });

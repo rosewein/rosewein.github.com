@@ -469,10 +469,10 @@ class DemoServer {
     const today = this.todayKey();
     const move = (type, qty, daysAgo, more = {}) => ({ id: crypto.randomUUID(), type, qty, on_date: addDays(today, -daysAgo), at: new Date().toISOString(), ...more });
     this.goods ??= [
-      { id: 'demo-goods-1', name: '화장지', unit: '롤', place: '욕실', low_at: 6, url: 'https://example.com/tissue', use_per_day: null, gone: [],
+      { id: 'demo-goods-1', name: '화장지', unit: '롤', place: '생필품', low_at: 6, url: 'https://example.com/tissue', use_per_day: null, gone: [],
         moves: [move('buy', 30, 11, { price: 22490, store: '코스트코 고척점' })] },
-      { id: 'demo-goods-2', name: '드라이 시트', unit: '장', place: '세탁', low_at: 20, url: null, use_per_day: 1, gone: [], moves: [move('buy', 200, 127)] },
-      { id: 'demo-goods-3', name: '쌀', unit: 'kg', place: null, low_at: 1, url: null, use_per_day: null, gone: [],
+      { id: 'demo-goods-2', name: '드라이 시트', unit: '장', place: '생필품', low_at: 20, url: null, use_per_day: 1, gone: [], moves: [move('buy', 200, 127)] },
+      { id: 'demo-goods-3', name: '쌀', unit: 'kg', place: '식재료', low_at: 1, url: null, use_per_day: null, gone: [],
         moves: [move('buy', 5, 43, { note: '고시히카리 5kg' }), move('use', 5, 1), move('buy', 4, 0)] },
     ];
     return this.goods;

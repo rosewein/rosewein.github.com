@@ -74,8 +74,10 @@ test('물건 칸: 세는 말이 없으면 개, 살 때가 없으면 1, 주소는
   assert.match(buildGoods({ name: '화장지', use_per_day: '0', first }).error, /하루에 쓰는 수/);
 });
 
-test('살 것: 다 떨어진 것 먼저. 묶음이 없는 것은 맨 뒤', () => {
+test('살 것: 다 떨어진 것 먼저. 분류는 정한 순서, 직접 쓴 것, 없는 것 순', () => {
   const items = [{ name: '세제', qty: 1, low: true, place: '세탁' }, { name: '쌀', qty: 4, low: false, place: null }, { name: '화장지', qty: 0, low: true, place: '욕실' }];
   assert.deepEqual(toBuy(items).map((g) => g.name), ['화장지', '세제']);
   assert.deepEqual(byPlace(items).map((g) => g.place), ['세탁', '욕실', '']);
+  const mixed = [{ name: 'a', place: null }, { name: 'b', place: '주방' }, { name: 'c', place: '생필품' }, { name: 'd', place: '아기용' }, { name: 'e', place: '식재료' }];
+  assert.deepEqual(byPlace(mixed).map((g) => g.place), ['아기용', '식재료', '생필품', '주방', '']);
 });

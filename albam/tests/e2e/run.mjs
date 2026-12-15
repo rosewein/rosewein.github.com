@@ -1547,7 +1547,8 @@ async function goodsFlow(browser, base) {
   await page.waitForFunction(() => document.querySelectorAll('#goodsList .goodsRow').length === 3);
   const rows = () => page.$$eval('#goodsList .goodsRow', (r) => r.map((x) => `${x.querySelector('.name').textContent}=${x.querySelector('.left').textContent}`).join(' '));
   const hint = (name) => page.$eval(`#goodsList .goodsRow:has(.name:text-is("${name}")) .hint`, (n) => n.textContent);
-  check(await rows() === '드라이 시트=73장 화장지=30롤 쌀=4kg', `집안 물건: 묶음 순서와 남은 수 (${await rows()})`);
+  check(await rows() === '쌀=4kg 드라이 시트=73장 화장지=30롤', `집안 물건: 분류 순서와 남은 수 (${await rows()})`);
+  check(await page.$$eval('#goodsList .todoGroup', (g) => g.map((x) => x.textContent).join(' ')) === '식재료 생필품', '집안 물건: 분류 이름이 묶음 머리로 보인다');
   check(/^\d+\/\d+ 코스트코 고척점 22,490원 · 언제 떨어질지는 써 보면 알려 드려요$/.test(await hint('화장지')), `산 것만 있으면 마지막으로 산 것 (${await hint('화장지')})`);
   check(/^하루 1장 · \d+월 \d+일 .쯤 떨어져요$/.test(await hint('드라이 시트')), `하루에 쓰는 수를 적어 둔 것 (${await hint('드라이 시트')})`);
   check(/^8일에 1kg · \d+월 \d+일 .쯤 떨어져요$/.test(await hint('쌀')), `다 먹은 날로 빠르기 (${await hint('쌀')})`);

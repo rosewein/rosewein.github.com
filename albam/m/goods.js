@@ -8,11 +8,11 @@
 //       드라이 시트                                     73장            ← 하루에 쓰는 수를 적어 둔 것은 저절로 줄어든다([−1] 없음)
 //       하루 1장 · 2월 26일 금쯤 떨어져요
 //
-// 창: 물건 칸(이름·세는 말·하루에 쓰는 수·살 때·묶음·상품 주소) + 들고 남 한 건(샀어요 / 썼어요 / 다시 세기, 지난 날짜로도) + 내역.
+// 창: 물건 칸(이름·세는 말·하루에 쓰는 수·살 때·분류·상품 주소) + 들고 남 한 건(샀어요 / 썼어요 / 다시 세기, 지난 날짜로도) + 내역.
 // 내역의 줄마다 그 뒤 남은 수가 붙는다("언제 얼마나 줄었는지"). 잘못 넣은 줄은 [지우기](바로 [취소]).
 // 남은 수·하루에 쓰는 수는 서버가 센다(supabase/041). 재고처럼 연결돼 있을 때만 바꿀 수 있다(쌓아 두지 않는다).
 
-import { buildGoods, buildGoodsMove, goodsHint, leftText, logLine, byPlace, qtyText, rateText } from '../src/goods.js';
+import { buildGoods, buildGoodsMove, goodsHint, leftText, logLine, byPlace, qtyText, rateText, PLACES } from '../src/goods.js';
 import { dayKey } from './records.js';
 
 const $ = (s) => document.querySelector(s);
@@ -117,6 +117,18 @@ export function setupGoods(ctx) {
   }
 
   /** @param {object|null} g  고칠 물건(없으면 새로) */
+  // 분류 고르기: 누르면 칸에 들어가고, 다시 누르면 비운다. 직접 써도 된다
+  function drawPlaces() {
+    const now = $('#goodsPlace').value.trim();
+    $('#goodsPlaces').replaceChildren(...PLACES.map((name) => {
+      const b = el('button', `chip${name === now ? ' on' : ''}`, name);
+      b.type = 'button';
+      b.addEventListener('click', () => { $('#goodsPlace').value = name === now ? '' : name; drawPlaces(); });
+      return b;
+    }));
+  }
+  $('#goodsPlace').addEventListener('input', drawPlaces);
+
   function open(g) {
     editing = g;
     move = 'buy';
@@ -127,6 +139,7 @@ export function setupGoods(ctx) {
     $('#goodsRate').value = g?.use_per_day ?? '';
     $('#goodsLow').value = g ? g.low_at : '';
     $('#goodsPlace').value = g?.place ?? '';
+    drawPlaces();
     $('#goodsUrl').value = g?.url ?? '';
     $('#goodsLink').hidden = !g?.url;
     if (g?.url) $('#goodsLink').href = g.url;
