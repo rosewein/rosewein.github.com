@@ -211,7 +211,9 @@ body.light { --corrected: #3f5fae; }
   flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; display: flex; flex-direction: column; justify-content: center; text-align: left;
   background: none; border: 0; color: var(--text); font: inherit;
 }
-.todo .name { overflow-wrap: anywhere; }
+.todo .name, .todo .hint { overflow-wrap: anywhere; }
+.todo .link { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line-hi); border-radius: 16px; color: var(--text); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.todo .link:active { background: var(--btn-press); }
 .todo .left { flex: none; font-size: 13px; color: var(--dim); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .todo.over .left { color: var(--warn); font-weight: 600; }
 .todo.done .name { color: var(--dim); text-decoration: line-through; }

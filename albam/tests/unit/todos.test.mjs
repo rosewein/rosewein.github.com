@@ -2,7 +2,7 @@
 // (같은 사례가 tests/sql/schema_test.sql 에 있다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, doneDay, groupTodos, buildTodo, addDays, daysBetween } from '../../src/todos.js';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, doneDay, groupTodos, buildTodo, splitNote, addDays, daysBetween } from '../../src/todos.js';
 
 test('날짜 더하기·빼기', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -116,4 +116,15 @@ test('할 일 칸 → 분류', () => {
   assert.equal(buildTodo({ title: '젖병 세척', category: 'baby' }).p.category, 'baby');
   assert.equal(buildTodo({ title: '젖병 세척' }).p.category, '');
   assert.ok(buildTodo({ title: '젖병 세척', category: 'zzz' }).error);
+});
+
+test('메모 속 주소는 떼어 내 버튼으로', () => {
+  assert.deepEqual(splitNote('압타밀 2통'), { text: '압타밀 2통', links: [] });
+  assert.deepEqual(splitNote(null), { text: '', links: [] });
+  assert.deepEqual(splitNote('플레인20+레몬20(40병) https://smartstore.naver.com/main/products/11792941961 / 평소 17,010원'),
+    { text: '플레인20+레몬20(40병) / 평소 17,010원', links: [{ url: 'https://smartstore.naver.com/main/products/11792941961', label: '네이버' }] });
+  assert.deepEqual(splitNote('https://www.coupang.com/np/search?q=a').links, [{ url: 'https://www.coupang.com/np/search?q=a', label: '쿠팡' }]);
+  assert.equal(splitNote('https://www.coupang.com/np/search?q=a').text, '');
+  assert.equal(splitNote('48캔 https://example.org/x').links[0].label, 'example.org');
+  assert.equal(splitNote('https://notnaver.com/x').links[0].label, 'notnaver.com');
 });
