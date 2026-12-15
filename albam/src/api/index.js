@@ -251,6 +251,8 @@ export function createApi(cfg, { transport, storage = STORAGE.real } = {}) {
     setTodo: (p) => rest.rpc('care_set_todo', { p }),
     doneTodo: (id, done = true) => rest.rpc('care_done_todo', { p_id: id, p_done: done }),
     againTodo: (id) => rest.rpc('care_again_todo', { p_id: id }),
+    // 끝낸 때 고치기(039): 가장 최근 끝냄 기록의 시각
+    setTodoDoneAt: (id, at) => rest.rpc('care_set_todo_done_at', { p_id: id, p_at: at }),
     cancelTodo: (id) => rest.rpc('care_cancel_todo', { p_id: id }),
     // 재고(supabase/031). 할 일처럼 연결돼 있을 때만 바꾼다(쌓아 두지 않는다)
     getStock: () => rest.rpc('care_stock', {}),

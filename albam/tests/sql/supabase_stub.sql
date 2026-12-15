@@ -10,3 +10,9 @@ $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+
+-- auth.jwt(): 토큰의 내용(커넥터의 client_id 등, supabase/032). 시험에서는 request.jwt.claims 설정을 읽는다
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
+$$;
+grant execute on function auth.jwt() to anon, authenticated;

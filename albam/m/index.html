@@ -325,6 +325,8 @@
     <label class="field" id="todoEveryField" hidden><span>며칠마다(끝낸 날부터 센다)</span><input type="number" id="todoEvery" inputmode="numeric" min="2" max="365" step="1"></label>
     <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
     <label class="field"><span>메모</span><input type="text" id="todoNote" autocomplete="off"></label>
+    <!-- 끝낸 할 일을 고칠 때만: ○ 를 나중에 눌렀으면 실제로 한 때로 바꾼다(supabase/039) -->
+    <label class="field" id="todoDoneField" hidden><span id="todoDoneLabel">끝낸 때</span><input type="datetime-local" id="todoDoneAt"></label>
     <div class="hint warn" id="todoMsg"></div>
     <div class="row">
       <button type="button" class="btn" id="todoClose">닫기</button>

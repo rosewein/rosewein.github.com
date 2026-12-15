@@ -90,6 +90,7 @@ export async function createFakeSupabase(context) {
         return reply(200, { today: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), lead_days: 2, spare_days: 3, rates: { diaper: null }, items: [] });
       case '/rest/v1/rpc/care_set_todo':
       case '/rest/v1/rpc/care_done_todo':
+      case '/rest/v1/rpc/care_set_todo_done_at':
       case '/rest/v1/rpc/care_cancel_todo':
         return reply(200, { status: 'saved' });
       case '/rest/v1/rpc/care_set_appointment':

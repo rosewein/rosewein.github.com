@@ -24,6 +24,7 @@ import { describeAppointment } from '../src/ui/upcoming.js';
 import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel } from '../src/todos.js';
 import { setupGlance } from './glance.js';
 import { dayKey } from './records.js';
+import { toLocalInput } from './entry.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -44,6 +45,9 @@ const DEFAULT_EVERY = 3;
 const SYNC_EVERY_MS = 600000;
 const GROUPS = [['now', '오늘 · 밀린 것'], ['anytime', '언제든'], ['later', '앞으로'], ['done', '끝낸 것']];
 /** 날짜 칸의 이름: 한 번짜리는 기한, 되풀이는 다음에 할 날 */
+/** 끝낸 때를 못 바꾼 까닭(supabase/039 care_set_todo_done_at 의 상태) */
+const DONE_AT_ERROR = { future_time: '끝낸 때는 지금보다 뒤일 수 없어요', too_old: '30일보다 옛날로는 못 바꿔요', other_day: '되풀이 할 일은 같은 날 안에서만 바꿀 수 있어요',
+  not_done: '끝낸 기록이 없어요', not_found: '그 할 일을 못 찾았어요' };
 const DATE_LABEL = { '': '기한(없어도 됨)', daily: '시작하는 날(비우면 오늘)', weekly: '시작하는 날(비우면 처음 오는 요일)', every: '다음에 할 날(비우면 오늘)', monthly: '다음에 할 날(이 날짜로 매달)' };
 
 /** "헥사심 3차, 독감 1차" → ['헥사심 3차', '독감 1차'](쉼표나 줄바꿈으로 나눔, 순수 함수) */
@@ -167,6 +171,7 @@ export function setupPlan(ctx) {
   let repeat = '';
   let days = [];
   let category = '';
+  let doneAtWas = '';
   const glance = setupGlance(ctx);
 
   function renderTodos() {
@@ -243,6 +248,13 @@ export function setupPlan(ctx) {
     $('#todoEvery').value = t?.repeat_every ?? DEFAULT_EVERY;
     $('#todoNote').value = t?.note ?? '';
     $('#todoMsg').textContent = '';
+    // 끝낸 할 일이면 끝낸 때도 고칠 수 있다(되풀이는 같은 날 안에서)
+    const done = !!t && isDone(t, ctx.todos.today()) && !!t.done_at;
+    doneAtWas = done ? toLocalInput(new Date(t.done_at)) : '';
+    $('#todoDoneField').hidden = !done;
+    $('#todoDoneLabel').textContent = t?.repeat ? '끝낸 때(같은 날 안에서)' : '끝낸 때';
+    $('#todoDoneAt').value = doneAtWas;
+    $('#todoDoneAt').max = toLocalInput(ctx.now());
     renderTodoForm();
     todoDialog.showModal();
   }
@@ -267,7 +279,15 @@ export function setupPlan(ctx) {
     const { p, error } = buildTodo({ id: editingTodo?.id, title: $('#todoName').value, note: $('#todoNote').value, repeat,
       due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category });
     if (error) { $('#todoMsg').textContent = error; return; }
+    // 끝낸 때를 바꿨으면 그것도. 못 읽는 값이면 저장 전에 알린다
+    const doneAt = doneAtWas && $('#todoDoneAt').value !== doneAtWas ? new Date($('#todoDoneAt').value) : null;
+    if (doneAt && Number.isNaN(doneAt.getTime())) { $('#todoMsg').textContent = '끝낸 때를 넣어 주세요'; return; }
     try { await ctx.api.setTodo(p); } catch (err) { $('#todoMsg').textContent = '저장 못 했어요. 연결을 확인해 주세요'; return; }
+    if (doneAt) {
+      let r;
+      try { r = await ctx.api.setTodoDoneAt(editingTodo.id, doneAt.toISOString()); } catch (err) { $('#todoMsg').textContent = '끝낸 때를 못 바꿨어요. 연결을 확인해 주세요'; return; }
+      if (r.status !== 'saved') { $('#todoMsg').textContent = DONE_AT_ERROR[r.status] || '끝낸 때를 못 바꿨어요'; await loadTodos(); return; }
+    }
     todoDialog.close();
     ctx.notify(editingTodo ? '할 일을 고쳤어요' : '할 일을 넣었어요');
     await loadTodos();
