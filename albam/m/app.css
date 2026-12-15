@@ -331,25 +331,75 @@ dialog p { margin: 12px 0; }
 .glanceTicks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .glanceTicks span:first-child { transform: none; } .glanceTicks span:last-child { transform: translateX(-100%); }
 
-/* 넓은 창(PC, 1100px 이상. m/main.js 가 body.wide 를 붙인다): 입력 · 할 일·일정 · 기록을 세 칸으로 나란히, 탭은 위로.
-   통계·설정은 한 칸으로 가운데. 칸마다 따로 스크롤한다 */
-body.wide {
-  max-width: 1560px; padding: 76px 32px 24px;
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; align-items: start;
-}
-body.wide #homeCol, body.wide #viewPlan, body.wide #viewRecords {
-  display: flex; flex-direction: column; min-width: 0;
-  max-height: calc(100dvh - 100px); overflow-y: auto; padding: 0 6px 24px 0; scrollbar-width: thin;
-}
-body.wide #homeCol { grid-column: 1; }
-body.wide #viewPlan { grid-column: 2; }
-body.wide #viewRecords { grid-column: 3; }
-body.wide #viewStats, body.wide #viewSettings { grid-column: 1 / -1; width: 100%; max-width: 760px; justify-self: center; }
+/* 넓은 창(PC, 1100px 이상. m/main.js 가 body.wide 를 붙인다): 탭이 위로 올라간다. 기록·통계·설정은 한 칸으로 가운데 */
+.dashOnly { display: none; }
+#apptCol, #moreCol { display: contents; }
+body.wide { max-width: 760px; padding: 76px 32px 24px; }
 body.wide #tabs {
   top: 0; bottom: auto; height: 52px; padding: 0 32px; justify-content: center; gap: 8px;
   border-top: 0; border-bottom: 1px solid var(--line); z-index: 5;
 }
-body.wide #tabs button { flex: none; padding: 0 22px; cursor: pointer; }
-body.wide #tabs [data-view="plan"], body.wide #tabs [data-view="records"] { display: none; }
+body.wide #tabs button { flex: none; padding: 0 22px; }
+body.wide #tabs [data-view="plan"] { display: none; }
 body.wide #notice { bottom: 24px; }
-body.wide button { cursor: pointer; }
+body.wide button, body.wide label { cursor: pointer; }
+
+/* PC 대시보드(넓은 창의 첫 쪽. m/main.js 가 body.dash 를 붙인다): 입력과 할 일·일정의 칸들을 한 화면에 놓는다.
+ *   날짜 · 나이                                    [대시보드] 기록 통계 설정
+ *   수유        기저귀       잠          오늘 요약
+ *   오늘 하루(하루 띠, 화면 폭 전체)
+ *   할 일       일정         최근 기록    재고 / 게움 / 더 넣기
+ * 위 두 줄은 내용만큼, 맨 아래 줄이 남은 높이를 다 쓰고 칸마다 따로 스크롤한다. 창이 낮으면 화면 전체가 스크롤된다 */
+body.dash {
+  --dash-pad: 28px; --dash-max: 1560px;
+  max-width: var(--dash-max); height: 100dvh; padding: 0 var(--dash-pad) 20px;
+  display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: 52px auto auto minmax(140px, 1fr) auto;
+  grid-template-areas: "top net . ." "feed diaper sleep sum" "tl tl tl tl" "todo appt recent stock" "todo appt recent more";
+}
+body.dash #homeCol, body.dash #viewHome, body.dash #viewPlan { display: contents; }
+body.dash .dashOnly { display: flex; flex-direction: column; }
+body.dash #todayTodoSec, body.dash #upcomingSec, body.dash #glanceSec { display: none; }
+body.dash #top { grid-area: top; margin: 0; align-self: center; justify-content: flex-start; gap: 14px; flex-wrap: nowrap; white-space: nowrap; }
+body.dash #net { grid-area: net; margin: 0; align-self: center; }
+body.dash #tabs {
+  left: auto; right: max(var(--dash-pad), calc((100vw - var(--dash-max)) / 2 + var(--dash-pad))); padding: 0; gap: 4px;
+  background: none; border-bottom: 0; align-items: center;
+}
+body.dash #tabs button { height: 44px; padding: 0 18px; border-radius: 10px; }
+body.dash #tabs button.on { background: var(--btn); border: 1px solid var(--line-hi); }
+body.dash #feedCard { grid-area: feed; }
+body.dash #diaperCard { grid-area: diaper; }
+body.dash #sleepCard { grid-area: sleep; }
+body.dash #dashSum { grid-area: sum; }
+body.dash #dashTimeline { grid-area: tl; }
+body.dash #todoSec { grid-area: todo; }
+body.dash #apptCol { grid-area: appt; display: flex; flex-direction: column; gap: 16px; }
+body.dash #dashRecent { grid-area: recent; }
+body.dash #stockSec { grid-area: stock; }
+body.dash #moreCol { grid-area: more; display: flex; flex-direction: column; gap: 10px; }
+body.dash #spitCard { background: none; border: 0; padding: 0; }
+body.dash #moreSec h2 { display: none; }
+body.dash #moreGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.dash #moreGrid .btn { height: 44px; padding: 0 2px; font-size: 12.5px; letter-spacing: -0.05em; background: var(--btn); }
+/* 카드가 아니던 칸도 대시보드에서는 카드 모양으로. 긴 목록은 칸 안에서 스크롤 */
+body.dash #dashTimeline, body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockSec, body.dash #moreCol {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0;
+}
+body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockSec { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+body.dash .card { min-width: 0; }
+body.dash #dashRecentList { display: flex; flex-direction: column; }
+body.dash #dashRecent .rec { grid-template-columns: 96px 1fr 12px; }
+/* 오늘 요약: 숫자 넷을 두 줄로 */
+.sumGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.sumGrid div { display: flex; flex-direction: column; min-width: 0; }
+.sumGrid b { font-size: 21px; font-weight: 600; color: var(--strong); line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sumGrid span { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 하루 띠: 폰의 '오늘 한눈에'보다 낮게. 줄 색은 종류마다, '한 일' 줄의 막대는 분류 색(오늘 한눈에와 같은 색) */
+#dashTracks .glanceRow { margin: 3px 0; }
+#dashTracks .glanceTrack { height: 22px; background: var(--bg); }
+.glanceTrack.c-sleep { --c: var(--sleep); } .glanceTrack.c-feed { --c: var(--accent); } .glanceTrack.c-diaper { --c: var(--ok); } .glanceTrack.c-did { --c: var(--dim); }
+#dashTracks .glanceBar { width: 4px; min-width: 4px; }
+.glanceBar.t-poo { background: var(--poo); width: 7px; min-width: 7px; margin-left: -3px; box-shadow: 0 0 0 1px var(--strong); }
+.glanceBar.t-baby { background: #5b9be6; } .glanceBar.t-house { background: #3fae86; } .glanceBar.t-work { background: #e0683a; }
+.glanceBar.t-me { background: #d4a017; } .glanceBar.t-meal { background: #6aa84f; } .glanceBar.t-etc { background: var(--dim); }
