@@ -16,6 +16,19 @@
 #define H 720
 
 static uint32_t s_ms;
+
+/* 날짜에 따라 달라지는 화면(이유식 메뉴)을 보려고 지금 시각을 민다. ui.c·care_text.c 의 time() 도 이것을 부른다 */
+static time_t s_time_shift;
+time_t time(time_t *out)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    time_t now = ts.tv_sec + s_time_shift;
+    if (out) {
+        *out = now;
+    }
+    return now;
+}
 static uint8_t s_pixels[W * H * 4];
 
 /* ---- 가짜 통신 ---- */
@@ -239,6 +252,29 @@ int main(int argc, char **argv)
     s_generation++;
     run(1200);
     snprintf(name, sizeof(name), "%s/2-urgent-longest", out); save(name);
+
+    /* 2b. 이유식 메뉴가 뜨는 날(식단표 12/21~1/19): 같은 화면을 날짜만 밀어 본다. 가장 긴 메뉴는 1/11 */
+    static const struct { int year, mon, mday; const char *name; } DAYS[] = {
+        { 126, 11, 25, "25-menu-1225" }, { 127, 0, 2, "26-menu-0102-two-new" }, { 127, 0, 11, "27-menu-0111-longest" }, { 127, 0, 17, "28-menu-0117-widest-words" }, { 127, 0, 20, "29-menu-after" },
+    };
+    for (int i = 0; i < 5; i++) {
+        if (i == 3) {
+            s_summary.sleep.ended_at += 620 * 60;      /* 방금 깼다: 가장 넓은 문구("기저귀 봐 주세요…")가 뜬다 */
+        }
+        struct tm day = t;
+        day.tm_year = DAYS[i].year; day.tm_mon = DAYS[i].mon; day.tm_mday = DAYS[i].mday; day.tm_isdst = -1;
+        time_t shift = mktime(&day) - now;
+        time_t by = shift - s_time_shift;
+        s_time_shift = shift;
+        s_summary.feed.at += by; s_summary.diaper.at += by; s_summary.poo.at += by;
+        s_summary.sleep.at += by; s_summary.sleep.ended_at += by;
+        s_generation++;
+        run(1200);
+        snprintf(name, sizeof(name), "%s/%s", out, DAYS[i].name); save(name);
+    }
+    s_summary.feed.at -= s_time_shift; s_summary.diaper.at -= s_time_shift; s_summary.poo.at -= s_time_shift;
+    s_summary.sleep.at -= s_time_shift; s_summary.sleep.ended_at -= s_time_shift;
+    s_time_shift = 0;
 
     /* 3. 자는 중 + 연결 안 됨 */
     s_summary.diaper.at = AGO(20); s_summary.diaper.type = DIAPER_BOTH;
