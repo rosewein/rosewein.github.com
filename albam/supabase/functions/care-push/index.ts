@@ -5,6 +5,7 @@
 //   2. 8초 기다린다: 저장 직후 [취소](6초)한 기록은 안 보내려고. 시험 알림(op=test)은 바로
 //   3. care_push_job 으로 문구·받을 구독·서버 열쇠를 받는다. 열쇠가 없으면 여기서 만들어 넣는다(처음 한 번)
 //   4. 구독마다 보내고 care_push_done 으로 결과를 남긴다(404·410 구독은 DB 가 지운다)
+// 할 일 알림(supabase/040): 예약 실행(pg_cron)이 아침 8시에 op=todos 로 부른다. 기다리지 않고, 문구는 care_push_todo_job 으로 받는다.
 // 올릴 때 verify_jwt 는 끈다(트리거가 JWT 없이 부른다). 설명은 docs/PUSH.md.
 
 import { generateVapidKeys, sendPush } from './webpush.js';
@@ -13,6 +14,8 @@ const WAIT_MS = Number(Deno.env.get('CARE_PUSH_WAIT_MS') ?? 8000);
 const REST = `${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/`;
 // 바로 전하게 하고(urgency high), 10분 안에 못 전한 알림은 버린다: 늦게 온 알림은 지금 일처럼 보여 헷갈린다
 const SEND = { ttl: 600, urgency: 'high' };
+// 할 일 알림은 급하지 않다: 폰이 꺼져 있었으면 6시간 안에 켜질 때 전한다
+const SEND_TODOS = { ttl: 21600, urgency: 'normal' };
 
 type Job = {
   denied?: boolean; ok?: boolean; skip?: string;
@@ -32,21 +35,23 @@ async function rpc(apikey: string, name: string, args: Record<string, unknown>) 
 }
 
 async function run(secret: string, apikey: string, input: { id: string | null; op: string; skip_session: string | null }) {
-  if (input.op !== 'test' && input.op !== 'init') await new Promise((r) => setTimeout(r, WAIT_MS));
-  const args = { p_secret: secret, p_id: input.id, p_op: input.op === 'init' ? 'test' : input.op, p_skip_session: input.skip_session };
-  let job: Job = await rpc(apikey, 'care_push_job', args);
+  const todos = input.op === 'todos';
+  if (input.op === 'new' || input.op === 'wake') await new Promise((r) => setTimeout(r, WAIT_MS));
+  const fn = todos ? 'care_push_todo_job' : 'care_push_job';
+  const args = todos ? { p_secret: secret } : { p_secret: secret, p_id: input.id, p_op: input.op === 'init' ? 'test' : input.op, p_skip_session: input.skip_session };
+  let job: Job = await rpc(apikey, fn, args);
   if (job.skip || job.denied) return { skip: job.skip ?? 'denied' };
   if (!job.vapid) {
     const keys = await generateVapidKeys();
     await rpc(apikey, 'care_push_set_keys', { p_secret: secret, p_public: keys.publicKey, p_private: keys.privateJwk });
-    job = await rpc(apikey, 'care_push_job', args);        // 다른 요청이 먼저 넣었을 수 있어 다시 읽는다
+    job = await rpc(apikey, fn, args);                     // 다른 요청이 먼저 넣었을 수 있어 다시 읽는다
     if (!job.vapid) throw new Error('no vapid keys');
   }
   if (input.op === 'init') return { init: true };           // 열쇠만 만들고 끝
   const payload = { title: job.title, body: job.body, tag: job.tag };
   const results = await Promise.all((job.subs ?? []).map(async (sub) => {
     try {
-      return { endpoint: sub.endpoint, status: await sendPush(sub, payload, job.vapid!, SEND) };
+      return { endpoint: sub.endpoint, status: await sendPush(sub, payload, job.vapid!, todos ? SEND_TODOS : SEND) };
     } catch (e) {
       console.error('push failed', new URL(sub.endpoint).host, String(e));
       return { endpoint: sub.endpoint, status: 0 };
@@ -65,7 +70,7 @@ Deno.serve(async (req) => {
   try { input = await req.json(); } catch { return new Response('bad json', { status: 400 }); }
   const apikey = String(input?.apikey || Deno.env.get('SUPABASE_ANON_KEY') || '');
   const op = String(input?.op ?? '');
-  if (!secret || !apikey || !['new', 'wake', 'test', 'init'].includes(op)) return new Response('bad request', { status: 400 });
+  if (!secret || !apikey || !['new', 'wake', 'test', 'init', 'todos'].includes(op)) return new Response('bad request', { status: 400 });
   try {
     const check: Job = await rpc(apikey, 'care_push_job', { p_secret: secret, p_id: null, p_op: 'check' });
     if (!check.ok) return new Response('denied', { status: 403 });
