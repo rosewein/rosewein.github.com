@@ -6,6 +6,8 @@
 //     언제든            ○ 카시트 알아보기
 //     앞으로            ○ 분리수거 · 매주 화·금             D-3
 //     끝낸 것           ✓ 젖병 소독 · 육아 · 매일 · 오늘 2회 · 3시간 전   오후 7:02 완료  ← 끝낸 때(한국 시간). ✓ 를 누르면 되돌린다
+//   맨 위 구분 버튼 [전체][할 일][일정][이유식][재고]: 고른 묶음만 보인다(기기에 기억). 넓은 창 대시보드에서는 다 보인다
+//   이유식 칸: 식단표(src/solid-plan.js)의 오늘 메뉴·새 재료·큐브 만드는 날·다음 사흘. 식단표가 끝나면 칸도 버튼도 숨는다
 //   맨 위 '오늘 한눈에'는 m/glance.js. 할 일 창의 분류(육아·집안일·업무·개인·식사)는 다시 누르면 빠진다
 //   일정                                             [+ 일정 넣기]
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
@@ -24,6 +26,7 @@ import { describeAppointment } from '../src/ui/upcoming.js';
 import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel } from '../src/todos.js';
 import { setupGlance } from './glance.js';
 import { dayKey } from './records.js';
+import { solidPlanView, solidMenuText, solidDayLabel } from '../src/solid-plan.js';
 import { toLocalInput } from './entry.js';
 
 const $ = (s) => document.querySelector(s);
@@ -533,8 +536,63 @@ export function setupPlan(ctx) {
     await afterChange();
   });
 
+  // ── 구분 버튼과 이유식 칸 ──
+  const SHOW_KEY = 'albam.m.planShow';
+  let show = 'all';
+  try { show = localStorage.getItem(SHOW_KEY) || 'all'; } catch (e) { /* 없어도 됨 */ }
+
+  /** 이유식 칸: 오늘 먹일 메뉴와 다음 며칠. 식단표가 끝났으면 칸과 버튼을 숨긴다 */
+  function renderSolid() {
+    const v = solidPlanView(dayKey(ctx.now()));
+    $('#solidSec').hidden = !v;
+    $('#planSeg [data-show="solid"]').hidden = !v;
+    $('#planSeg').classList.toggle('four', !v);
+    $('#planSeg').classList.toggle('five', !!v);
+    if (!v) { if (show === 'solid') show = 'all'; return; }
+    const line = (cls, text) => el('div', cls, text);
+    const rows = [];
+    if (v.today) {
+      const t = v.today;
+      $('#solidHead').textContent = `${t.n}일차 · 합계 ${t.total}ml`;
+      rows.push(line('hint', '오늘 메뉴'), line('val menu', solidMenuText(t)));
+      if (t.isNew) rows.push(line('new', `새 재료 ${t.isNew}`));
+      if (t.note) rows.push(line('hint', t.note));
+    } else if (v.startsIn != null && v.next[0]) {
+      $('#solidHead').textContent = '';
+      rows.push(line('hint', '이유식 식단'), line('val menu', `${solidDayLabel(v.next[0].day)} 시작 · ${v.startsIn}일 남음`));
+    }
+    const cook = v.cook ?? (v.startsIn != null ? v.nextCook : null);
+    if (cook) {
+      rows.push(line('hint cook', `${v.cook ? '오늘 큐브 만드는 날' : `큐브 만드는 날 ${solidDayLabel(cook.day)}`} · ${cook.uses}분`), line('', cook.cubes.join(', ')));
+      if (cook.onDay) rows.push(line('hint', `먹는 날 준비: ${cook.onDay}`));
+    }
+    if (v.next.length) {
+      const list = el('div', 'next');
+      for (const x of v.next) {
+        const r = el('div', 'nrow');
+        r.append(el('span', 'hint', solidDayLabel(x.day)), el('span', '', solidMenuText(x)));
+        if (x.isNew) r.append(el('span', 'new', `새 ${x.isNew}`));
+        list.append(r);
+      }
+      rows.push(list);
+    }
+    $('#solidPlan').replaceChildren(...rows);
+  }
+
+  function renderShow() {
+    $('#viewPlan').dataset.show = show;
+    for (const b of document.querySelectorAll('#planSeg [data-show]')) b.classList.toggle('on', b.dataset.show === show);
+  }
+  for (const b of document.querySelectorAll('#planSeg [data-show]')) {
+    b.addEventListener('click', () => {
+      show = b.dataset.show;
+      try { localStorage.setItem(SHOW_KEY, show); } catch (e) { /* 다음에 다시 고르면 됨 */ }
+      renderShow();
+    });
+  }
+
   return {
-    show() { renderTodos(); renderAppointments(); renderCalendars(); loadTodos(); loadAppointments(); loadCalendars().then(() => syncCalendars()); },
+    show() { renderSolid(); renderShow(); renderTodos(); renderAppointments(); renderCalendars(); loadTodos(); loadAppointments(); loadCalendars().then(() => syncCalendars()); },
     /** 앱을 열 때·돌아올 때: 연결한 캘린더가 있으면 새 일정을 가져오게 한다 */
     async syncCalendars() { if (!calendars.length) await loadCalendars(); await syncCalendars(); },
     /** 입력 쪽의 '오늘 할 일'에서도 같은 끝냄·되돌리기를 쓴다 */
