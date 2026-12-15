@@ -117,17 +117,15 @@ begin
 end;
 $$;
 
-create or replace function public.care_goods()
+-- care_goods() 의 안쪽(검사 없음, 직접 부르지 못한다). Claude 커넥터용 함수(042)도 이것을 쓴다
+create or replace function public.care__goods()
 returns jsonb
-language plpgsql stable security definer
+language plpgsql stable
 set search_path = ''
 as $$
 declare
   v_today date := (now() at time zone 'Asia/Seoul')::date;
 begin
-  if not public.care_is_family() then
-    raise exception 'not_family' using errcode = '42501';
-  end if;
   return jsonb_build_object(
     'today', v_today,
     'items', (
@@ -147,6 +145,19 @@ begin
            lateral (select coalesce(g.use_per_day, case when w.used > 0 and w.seen_on > w.first_on then round(w.used / (w.seen_on - w.first_on), 4) end) as per_day) r
       where g.deleted_at is null
     ));
+end;
+$$;
+
+create or replace function public.care_goods()
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  if not public.care_is_family() then
+    raise exception 'not_family' using errcode = '42501';
+  end if;
+  return public.care__goods();
 end;
 $$;
 
@@ -286,6 +297,7 @@ $$;
 
 revoke all on function public.care_goods_walk(uuid) from public, anon, authenticated;
 revoke all on function public.care__goods_move(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.care__goods() from public, anon, authenticated;
 revoke all on function public.care_goods() from public, anon;
 revoke all on function public.care_goods_log(uuid) from public, anon;
 revoke all on function public.care_set_goods(jsonb) from public, anon;

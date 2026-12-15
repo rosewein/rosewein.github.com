@@ -894,7 +894,7 @@ async function wideFlow(browser, base) {
   await page.waitForFunction(() => document.querySelectorAll('#todoList .todo').length > 0 && document.querySelectorAll('#dashRecentList .rec').length > 0);
   const box = (id) => page.$eval(id, (n) => { const r = n.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), b: Math.round(r.bottom) }; });
   const tabs = () => page.$$eval('#tabs button', (b) => b.filter((x) => x.offsetParent).map((x) => x.textContent).join('|'));
-  const [feed, diaper, sleep, sum, tl, todo, appt, recent, stock, more] = await Promise.all(['#feedCard', '#diaperCard', '#sleepCard', '#dashSum', '#dashTimeline', '#todoSec', '#apptCol', '#dashRecent', '#stockSec', '#moreCol'].map(box));
+  const [feed, diaper, sleep, sum, tl, todo, appt, recent, stock, more] = await Promise.all(['#feedCard', '#diaperCard', '#sleepCard', '#dashSum', '#dashTimeline', '#todoSec', '#apptCol', '#dashRecent', '#stockCol', '#moreCol'].map(box));
   check(feed.y === diaper.y && diaper.y === sleep.y && sleep.y === sum.y && feed.x < diaper.x && diaper.x < sleep.x && sleep.x < sum.x, '대시보드: 윗줄에 수유 · 기저귀 · 잠 · 오늘 요약');
   check(tl.y >= feed.b && tl.w > feed.w * 3, '대시보드: 그 아래 오늘 하루 띠가 화면 폭 전체로');
   check(todo.y >= tl.b && todo.y === appt.y && appt.y === recent.y && recent.y === stock.y && todo.x < appt.x && appt.x < recent.x && recent.x < stock.x && more.y >= stock.b && more.x === stock.x, '대시보드: 아랫줄에 할 일 · 일정 · 최근 기록 · 재고/더 넣기');

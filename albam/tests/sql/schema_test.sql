@@ -1610,3 +1610,63 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - goods inner function is not callable directly';
 end $$;
 reset role;
+
+-- ── Claude 커넥터로 집안 물건(042): OAuth 토큰은 care_agent_* 로만, 이름으로 찾아 넣는다 ──
+insert into public.care_agent_config values ('client_id', 'test-client') on conflict (key) do update set value = excluded.value;
+insert into public.care_agent_access (user_id, level) values ('11111111-1111-1111-1111-111111111111', 'read')
+  on conflict (user_id) do update set level = excluded.level;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '{"client_id":"test-client"}';
+do $$ begin
+  perform public.care_goods();
+  raise exception 'FAIL: oauth token read board goods';
+exception when insufficient_privilege then raise notice 'ok - oauth token cannot call the board goods function';
+end $$;
+do $$
+declare r jsonb;
+begin
+  r := public.care_agent_goods();
+  if jsonb_array_length(r -> 'items') < 2 then raise exception 'FAIL: agent goods list %', r; end if;
+  begin perform public.care_agent_goods_record('{"name":"달걀","type":"buy","qty":30}'); raise exception 'FAIL: read level wrote goods';
+  exception when insufficient_privilege then null; end;
+  raise notice 'ok - agent reads goods, read level cannot write';
+end $$;
+reset role;
+update public.care_agent_access set level = 'write' where user_id = '11111111-1111-1111-1111-111111111111';
+set role authenticated;
+do $$
+declare
+  r jsonb; v_move uuid;
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  -- 없는 물건을 '썼어요'로는 만들지 않는다. '샀어요'면 새로 만든다
+  if public.care_agent_goods_record('{"name":"달걀","type":"use","qty":8}') ->> 'status' <> 'not_found' then raise exception 'FAIL: use on missing goods'; end if;
+  r := public.care_agent_goods_record(jsonb_build_object('name', '달걀', 'type', 'buy', 'qty', 30, 'unit', '알', 'on_date', v_today - 4, 'price', 9990, 'store', '코스트코 고척점', 'note', '동물복지란 30구'));
+  if r ->> 'status' <> 'saved' or not (r ->> 'created')::boolean or r #>> '{item,unit}' <> '알' or (r #>> '{item,qty}')::numeric <> 30
+     or (r #>> '{item,last_buy,price}')::int <> 9990 then
+    raise exception 'FAIL: agent buy new goods %', r;
+  end if;
+  -- 띄어쓰기가 달라도, 이름의 일부만 말해도 같은 물건. 하루에 쓰는 수도 같이 적을 수 있다
+  r := public.care_agent_goods_record('{"name":"달 걀","type":"use","qty":8}');
+  v_move := (r ->> 'move_id')::uuid;
+  if r ->> 'status' <> 'saved' or (r ->> 'created')::boolean or (r #>> '{item,qty}')::numeric <> 22 or (r #>> '{item,per_day}')::numeric <> 2 then
+    raise exception 'FAIL: agent use %', r;
+  end if;
+  if public.care_agent_goods_undo(v_move) ->> 'status' <> 'cancelled' then raise exception 'FAIL: agent undo'; end if;
+  r := public.care_agent_goods_record('{"name":"시트","type":"count","qty":70,"use_per_day":2}');
+  if r ->> 'status' <> 'saved' or r #>> '{item,name}' <> '드라이 시트' or (r #>> '{item,qty}')::numeric <> 70 or (r #>> '{item,use_per_day}')::numeric <> 2 then
+    raise exception 'FAIL: agent partial name %', r;
+  end if;
+  raise notice 'ok - agent records by name: create on buy, match loosely, undo, set daily use';
+  -- 여럿이 걸리면 고르게 한다
+  perform public.care_agent_goods_record('{"name":"주방 세제","type":"buy","qty":1}');
+  perform public.care_agent_goods_record('{"name":"세탁 세제","type":"buy","qty":1}');
+  r := public.care_agent_goods_record('{"name":"세제","type":"use","qty":1}');
+  if r ->> 'status' <> 'ambiguous' or jsonb_array_length(r -> 'candidates') <> 2 then raise exception 'FAIL: agent ambiguous %', r; end if;
+  begin perform public.care_agent_goods_record('{"name":"세제","type":"buy","qty":1,"url":"ftp://x"}'); raise exception 'FAIL: agent bad url';
+  exception when invalid_parameter_value then null; end;
+  raise notice 'ok - agent asks when several goods match, rejects bad input';
+end $$;
+set request.jwt.claims = '';
+reset role;
