@@ -179,6 +179,7 @@ albam/
 │  ├─ 031_stock.sql         재고(기저귀 단계별·분유) care_stock_items · care_stock_moves · care_stock() · care_set_stock_item() · care_stock_move() · care_stock_arrive() · care_use_stock_item() · care_cancel_stock_item() · care_set_stock_days()
 │  ├─ 041_goods.sql         집안 물건 재고 care_goods · care_goods_moves · care__goods() · care_goods() · care_goods_log() · care_set_goods() · care_goods_move() · care_cancel_goods_move() · care_cancel_goods()
 │  ├─ 042_agent_goods.sql   Claude 커넥터로 집안 물건 care_agent_goods() · care_agent_goods_record() · care_agent_goods_undo()
+│  ├─ 043_todo_chain.sql    이어지는 할 일: care_todos.after_id(앞 할 일)·ready_at(차례). 앞 할 일을 끝내면 다음 단계의 차례가 온다
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)

@@ -931,6 +931,60 @@ async function wideFlow(browser, base) {
   await page.context().close();
 }
 
+/** 이어지는 할 일(supabase/043): 아기 빨래를 끝내면 건조기/널기의 차례, 그다음 개기. ?demo&chain 미리 보기 */
+async function chainFlow(browser, base) {
+  const page = await (await browser.newContext(PHONE)).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}m/?demo&chain`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.click('#tabs [data-view="plan"]');
+  await page.waitForFunction(() => document.querySelectorAll('#todoList .todo').length === 7);
+  const rows = () => page.$$eval('#todoList > *', (r) => r.map((x) => x.textContent).join(' | '));
+  const r0 = await rows();
+  check(/아기 빨래집안일 · 매일 · 끝내면 → 건조기\/널기오늘/.test(r0) && /앞 할 일을 기다리는 것 \| 개기집안일 · 건조기\/널기 끝나면 \| 건조기\/널기집안일 · 아기 빨래 끝나면/.test(r0), `기다리는 다음 단계는 따로 (${r0})`);
+  check(/^오늘 · 밀린 것 3 /.test(r0), '기다리는 것은 오늘 할 일에 안 셈');
+  await shot(page, 'phone-chain-waiting');
+  // 아기 빨래 끝냄 → 건조기/널기가 오늘 맨 위로, 알림에 다음 차례
+  await page.click('#todoList [aria-label="아기 빨래 끝냄"]');
+  await page.waitForFunction(() => /다음 차례/.test(document.querySelector('#notice')?.textContent || ''));
+  check(/^끝냈어요 · 아기 빨래 · 다음 .+ · 다음 차례: 건조기\/널기/.test(await text(page, '#notice')), `알림에 다음 차례 (${await text(page, '#notice')})`);
+  const r1 = await rows();
+  check(/^오늘 · 밀린 것 3 \| 건조기\/널기집안일 · 아기 빨래 다음 차례차례 \|/.test(r1), `차례가 온 단계는 오늘 맨 위 (${r1})`);
+  // 오늘 화면의 '오늘 할 일'에도
+  await page.click('#tabs [data-view="home"]');
+  check(/건조기\/널기/.test(await text(page, '#todayTodoList')), '오늘 화면에도 차례가 온 단계');
+  await page.click('#tabs [data-view="plan"]');
+  // 건조기/널기 끝냄 → 개기 차례, 건조기/널기는 끝낸 것(+1 있음)
+  await page.click('#todoList [aria-label="건조기/널기 끝냄"]');
+  await page.waitForSelector('#todoList [aria-label="건조기/널기 한 번 더"]');
+  const r2 = await rows();
+  check(/^오늘 · 밀린 것 3 \| 개기집안일 · 건조기\/널기 다음 차례차례 \|/.test(r2) && /끝낸 것 2 .*✓건조기\/널기집안일 · 아기 빨래 끝나면 · 오늘 1회/.test(r2), `다음 단계를 끝내면 그다음 차례 (${r2})`);
+  // 되돌리면 건조기/널기 차례가 다시, 개기는 다시 기다림
+  await page.click('#todoList [aria-label="건조기/널기 되돌리기"]');
+  await page.waitForFunction(() => /앞 할 일을 기다리는 것 \| 개기/.test([...document.querySelectorAll('#todoList > *')].map((x) => x.textContent).join(' | ')));
+  check(/^오늘 · 밀린 것 3 \| 건조기\/널기/.test(await rows()), `되돌리면 차례도 되돌림 (${await rows()})`);
+  // 할 일 창: 앞 할 일을 고르면 되풀이·날짜 칸이 숨는다
+  await page.click('#todoAdd');
+  check(await page.isVisible('#todoRepeatField') && await page.isVisible('#todoDateField'), '할 일 창: 앞 할 일이 없으면 되풀이·날짜');
+  await page.fill('#todoName', '젖병 정리');
+  await page.selectOption('#todoAfter', { label: '개기' });
+  check(!(await page.isVisible('#todoRepeatField')) && !(await page.isVisible('#todoDateField')), '앞 할 일을 고르면 되풀이·날짜 칸이 숨음');
+  await shot(page, 'phone-chain-form');
+  await page.click('#todoForm button[type=submit]');
+  await page.waitForFunction(() => /개기 끝나면/.test(document.querySelector('#todoList')?.textContent || '') && /젖병 정리/.test(document.querySelector('#todoList')?.textContent || ''));
+  check(/앞 할 일을 기다리는 것 .*젖병 정리집안일? ?·? ?개기 끝나면|젖병 정리개기 끝나면/.test(await rows()), `새 다음 단계는 기다리는 것으로 (${await rows()})`);
+  // 고칠 때: 아기 빨래의 앞 할 일 후보에 자기 뒤 단계(고리)는 없다
+  await page.click('#todoList [aria-label="아기 빨래 고치기"]');
+  const opts = await page.$$eval('#todoAfter option', (o) => o.map((x) => x.textContent));
+  check(!opts.includes('건조기/널기') && !opts.includes('개기') && !opts.includes('젖병 정리') && !opts.includes('아기 빨래') && opts.includes('분유 주문'), `고리가 되는 앞 할 일은 고를 수 없음 (${opts.join(',')})`);
+  await page.click('#todoClose');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '이어지는 할 일: 안 넘침');
+  check(!errors.length, `이어지는 할 일: 페이지 오류 없음 ${errors.join(' ')}`);
+  await page.context().close();
+}
+
 async function phoneFlow(browser, base) {
   const page = await (await browser.newContext(PHONE)).newPage();
   const errors = [];
@@ -1687,6 +1741,7 @@ try {
   console.log('# Supabase(가짜)'); await supabaseFlow(browser, base);
   console.log('# 개인 폰 화면'); await phoneFlow(browser, base);
   console.log('# 개인 폰 화면: 넓은 창(PC)'); await wideFlow(browser, base);
+  console.log('# 이어지는 할 일'); await chainFlow(browser, base);
   console.log('# 집안 물건 재고'); await goodsFlow(browser, base);
   console.log('# 새 기록 알림'); await pushFlow(browser, base);
 } finally {

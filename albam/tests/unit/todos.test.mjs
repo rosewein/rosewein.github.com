@@ -2,7 +2,7 @@
 // (같은 사례가 tests/sql/schema_test.sql 에 있다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, doneDay, groupTodos, buildTodo, splitNote, addDays, daysBetween } from '../../src/todos.js';
+import { nextDue, firstDue, dueAfterDone, repeatText, dueText, dateText, doneText, todayCountText, isDone, doneDay, groupTodos, buildTodo, splitNote, addDays, daysBetween, isStep, stepText, nextTitles, wouldLoop } from '../../src/todos.js';
 
 test('날짜 더하기·빼기', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -73,7 +73,42 @@ test('묶기: 오늘·밀린 것 / 언제든 / 앞으로 / 끝낸 것', () => {
   assert.equal(isDone(list[5], today), true);
   // 오늘 끝냈다가 날짜를 오늘로 당겨 놓으면 다시 할 일
   assert.equal(isDone({ ...list[5], due_date: today }, today), false);
-  assert.deepEqual(groupTodos(null, today), { now: [], anytime: [], later: [], done: [] });
+  assert.deepEqual(groupTodos(null, today), { now: [], anytime: [], later: [], waiting: [], done: [] });
+});
+
+test('이어지는 할 일(043): 차례가 온 다음 단계는 오늘 맨 위, 기다리는 것은 따로, 오늘 끝낸 것은 끝낸 것', () => {
+  const today = '2026-12-15';
+  const wash = { id: 'w', title: '아기 빨래', repeat: 'daily', due_date: '2026-12-16', done_at: '2026-12-15T00:00:00Z', done_today: true };
+  const dry = { id: 'd', title: '건조기/널기', after_id: 'w', after_title: '아기 빨래', ready_at: '2026-12-15T00:00:00Z' };
+  const fold = { id: 'f', title: '개기', after_id: 'd', after_title: '건조기/널기', ready_at: null };
+  const old = { id: 'o', title: '밀린 일', repeat: null, due_date: '2026-12-10' };
+  const g = groupTodos([wash, dry, fold, old], today);
+  assert.deepEqual(g.now.map((t) => t.id), ['d', 'o']);
+  assert.deepEqual(g.waiting.map((t) => t.id), ['f']);
+  assert.deepEqual(g.done.map((t) => t.id), ['w']);
+  // 다음 단계를 오늘 끝내면 끝낸 것, 그 뒤로 새 차례가 오면 다시 오늘 할 일
+  const doneDry = { ...dry, ready_at: null, done_at: '2026-12-15T01:00:00Z', done_today: true, today_count: 2 };
+  assert.equal(isDone(doneDry, today), true);
+  assert.equal(isDone({ ...doneDry, ready_at: '2026-12-15T02:00:00Z' }, today), false);
+  // 어제 끝낸 다음 단계는 다시 기다리는 것
+  assert.deepEqual(groupTodos([{ ...doneDry, done_today: false, done_at: '2026-12-14T01:00:00Z' }], today).waiting.map((t) => t.id), ['d']);
+  assert.equal(isStep(dry), true);
+  assert.equal(isStep(wash), false);
+  assert.equal(stepText(dry), '아기 빨래 다음 차례');
+  assert.equal(stepText(fold), '건조기/널기 끝나면');
+  assert.equal(stepText(wash), '');
+  assert.equal(todayCountText(doneDry, new Date('2026-12-15T01:30:00Z')), '오늘 2회 · 30분 전');
+  assert.deepEqual(nextTitles([wash, dry, fold]).get('w'), ['건조기/널기']);
+  assert.equal(nextTitles([wash]).get('w'), undefined);
+  // 개기의 앞을 아기 빨래로 두는 건 괜찮고, 아기 빨래의 앞을 개기로 두면 고리
+  assert.equal(wouldLoop([wash, dry, fold], 'f', 'w'), false);
+  assert.equal(wouldLoop([wash, dry, fold], 'w', 'f'), true);
+  assert.equal(wouldLoop([wash, dry, fold], null, 'f'), false);
+  // 저장: 앞 할 일이 있으면 날짜·되풀이는 버린다. 빈 값은 '빼기', 안 보내면 그대로(키 없음)
+  assert.deepEqual(buildTodo({ title: '개기', repeat: 'daily', due_date: today, after_id: 'd' }).p, { title: '개기', note: '', due_date: '', category: '', after_id: 'd' });
+  assert.equal(buildTodo({ title: '개기', after_id: '' }).p.after_id, '');
+  assert.equal('after_id' in buildTodo({ title: '개기' }).p, false);
+  assert.equal(buildTodo({ id: 'f', title: '개기', after_id: 'f' }).error, '자기 자신을 앞 할 일로 둘 수 없어요');
 });
 
 test('할 일 칸 → 저장 내용', () => {

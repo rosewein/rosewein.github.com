@@ -1670,3 +1670,139 @@ begin
 end $$;
 set request.jwt.claims = '';
 reset role;
+
+-- ── 이어지는 할 일(043): 앞 할 일을 끝내면 다음 단계의 차례가 온다 ──
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '';
+do $$
+declare
+  r jsonb; l jsonb; v_wash uuid; v_dry uuid; v_fold uuid; v_one uuid;
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  v_wash := (public.care_set_todo('{"title":"아기 빨래 세탁기","repeat":"daily","category":"house"}') ->> 'id')::uuid;
+  -- 다음 단계는 날짜·되풀이를 보내도 버린다
+  r := public.care_set_todo(jsonb_build_object('title', '건조기/널기', 'after_id', v_wash, 'repeat', 'daily', 'due_date', v_today));
+  v_dry := (r ->> 'id')::uuid;
+  v_fold := (public.care_set_todo(jsonb_build_object('title', '개기', 'after_id', v_dry)) ->> 'id')::uuid;
+  select x into l from jsonb_array_elements(public.care_todos() -> 'todos') x where x ->> 'id' = v_dry::text;
+  if l ->> 'repeat' is not null or l ->> 'due_date' is not null or l ->> 'ready_at' is not null or l ->> 'after_title' <> '아기 빨래 세탁기' then
+    raise exception 'FAIL: step saved plain and waiting %', l;
+  end if;
+  raise notice 'ok - chain: steps have no date or repeat and wait';
+
+  -- 세탁기 끝냄 → 건조기 차례, 개기는 아직
+  r := public.care_done_todo(v_wash);
+  if r -> 'next' <> '["건조기/널기"]'::jsonb then raise exception 'FAIL: wash opens dry %', r; end if;
+  if (select ready_at from public.care_todos where id = v_dry) is null or (select ready_at from public.care_todos where id = v_fold) is not null then
+    raise exception 'FAIL: only the next step is ready';
+  end if;
+  -- 한 번 더 빨아도 건조기는 한 줄(이미 차례)
+  r := public.care_again_todo(v_wash);
+  if r ->> 'status' <> 'done' or (r ->> 'count')::int <> 2 or r -> 'next' <> '[]'::jsonb then raise exception 'FAIL: again keeps one ready step %', r; end if;
+  raise notice 'ok - chain: finishing opens the next step once';
+
+  -- 건조기 끝냄 → 차례 닫힘, 개기 차례
+  r := public.care_done_todo(v_dry);
+  if r ->> 'status' <> 'done' or r -> 'next' <> '["개기"]'::jsonb or (select ready_at from public.care_todos where id = v_dry) is not null then
+    raise exception 'FAIL: dry done opens fold %', r;
+  end if;
+  -- 다음 단계는 같은 날 또 끝낼 수 있다(횟수)
+  r := public.care_done_todo(v_dry);
+  if r ->> 'status' <> 'done' then raise exception 'FAIL: step can be done again %', r; end if;
+  r := public.care_again_todo(v_dry);
+  if r ->> 'status' <> 'done' or (r ->> 'count')::int <> 3 then raise exception 'FAIL: step again counts %', r; end if;
+  -- 되돌리면 마지막 완료만: 건조기 차례는 그대로 닫힘
+  perform public.care_done_todo(v_dry, false);
+  perform public.care_done_todo(v_dry, false);
+  if (select ready_at from public.care_todos where id = v_dry) is not null then raise exception 'FAIL: undo later step keeps it closed'; end if;
+  -- 처음 완료까지 되돌리면 건조기 차례가 다시 열리고, 개기 차례는 닫힌다
+  r := public.care_done_todo(v_dry, false);
+  if r ->> 'status' <> 'undone' or (select ready_at from public.care_todos where id = v_dry) is null
+     or (select ready_at from public.care_todos where id = v_fold) is not null then
+    raise exception 'FAIL: undo step reopens it and closes the next';
+  end if;
+  raise notice 'ok - chain: step done many times, undo restores turns';
+
+  -- 세탁기 완료를 모두 되돌리면 건조기 차례도 닫힌다
+  perform public.care_done_todo(v_wash, false);
+  perform public.care_done_todo(v_wash, false);
+  if (select ready_at from public.care_todos where id = v_dry) is not null then raise exception 'FAIL: undo wash closes dry'; end if;
+  if (select due_date from public.care_todos where id = v_wash) <> v_today then raise exception 'FAIL: undo wash due back to today'; end if;
+  raise notice 'ok - chain: undoing the first step closes the turn';
+
+  -- 고리는 안 된다(세탁기의 앞을 개기로)
+  begin
+    perform public.care_set_todo(jsonb_build_object('id', v_wash, 'title', '아기 빨래 세탁기', 'after_id', v_fold));
+    raise exception 'FAIL: loop allowed';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.care_set_todo(jsonb_build_object('id', v_dry, 'title', '건조기/널기', 'after_id', v_dry));
+    raise exception 'FAIL: self after allowed';
+  exception when invalid_parameter_value then null;
+  end;
+  -- 앞 할 일 칸을 안 보낸 저장은 그대로, 빈 값이면 다음 단계에서 빠진다
+  perform public.care_set_todo(jsonb_build_object('id', v_dry, 'title', '건조기 돌리기'));
+  if (select after_id from public.care_todos where id = v_dry) <> v_wash then raise exception 'FAIL: missing after_id keeps it'; end if;
+  -- 한 번짜리 앞 할 일도 된다
+  v_one := (public.care_set_todo('{"title":"이유식 만들기"}') ->> 'id')::uuid;
+  perform public.care_set_todo(jsonb_build_object('id', v_fold, 'title', '개기', 'after_id', v_one));
+  if public.care_done_todo(v_one) -> 'next' <> '["개기"]'::jsonb then raise exception 'FAIL: one-off opens next'; end if;
+  perform public.care_set_todo(jsonb_build_object('id', v_fold, 'title', '개기', 'after_id', ''));
+  if (select after_id from public.care_todos where id = v_fold) is not null or (select ready_at from public.care_todos where id = v_fold) is not null then
+    raise exception 'FAIL: clearing after';
+  end if;
+  raise notice 'ok - chain: no loops, keep or clear the link, one-off head';
+
+end $$;
+reset role;
+-- 끝낸 다음 단계는 오래돼도 목록에 남는다(보드의 '다음 차례'에서 고칠 수 있게)
+update public.care_todos set done_at = now() - interval '10 days' where title = '건조기 돌리기' and deleted_at is null;
+set role authenticated;
+do $$
+begin
+  if not exists (select 1 from jsonb_array_elements(public.care_todos() -> 'todos') x where x ->> 'title' = '건조기 돌리기') then
+    raise exception 'FAIL: old step still listed';
+  end if;
+  perform public.care_cancel_todo((x ->> 'id')::uuid) from jsonb_array_elements(public.care_todos() -> 'todos') x
+    where x ->> 'title' in ('아기 빨래 세탁기', '건조기 돌리기', '개기', '이유식 만들기');
+  raise notice 'ok - chain: steps stay in the list';
+end $$;
+reset role;
+
+-- 커넥터: 제목으로 앞 할 일을 잇고, 오늘 할 일에는 차례가 온 것만, 끝낸 일 남기기는 다음 단계도 찾는다
+update public.care_agent_access set level = 'write' where user_id = '11111111-1111-1111-1111-111111111111';
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+set request.jwt.claims = '{"client_id":"test-client"}';
+do $$
+declare
+  r jsonb; v_wash uuid; v_ster uuid;
+begin
+  v_wash := (public.care_agent_add_todo('{"title":"젖병 세척","repeat":"daily"}') ->> 'id')::uuid;
+  r := public.care_agent_add_todo('{"title":"젖병 소독","after_title":"젖병 세 척"}');
+  v_ster := (r ->> 'id')::uuid;
+  if r ->> 'status' <> 'saved' or (r ->> 'after_id')::uuid <> v_wash then raise exception 'FAIL: agent add with after %', r; end if;
+  if public.care_agent_add_todo('{"title":"젖병 정리","after_title":"없는 일"}') ->> 'status' <> 'after_not_found' then raise exception 'FAIL: after not found'; end if;
+  r := public.care_agent_add_todo('{"title":"젖병 정리","after_title":"젖병 소독"}');
+  if public.care_agent_update_todo(v_wash, '{"after_title":"젖병 정리"}') ->> 'status' <> 'after_loop' then raise exception 'FAIL: agent loop'; end if;
+  if exists (select 1 from jsonb_array_elements(public.care_agent_today(1) -> 'todos') x where x ->> 'title' = '젖병 소독') then
+    raise exception 'FAIL: waiting step in today';
+  end if;
+  r := public.care_agent_log_done('{"title":"젖병 세척"}');
+  if r -> 'next' <> '["젖병 소독"]'::jsonb then raise exception 'FAIL: agent log opens next %', r; end if;
+  if not exists (select 1 from jsonb_array_elements(public.care_agent_today(1) -> 'todos') x where x ->> 'title' = '젖병 소독') then
+    raise exception 'FAIL: ready step not in today';
+  end if;
+  r := public.care_agent_log_done('{"title":"젖병 소독"}');
+  if not (r ->> 'matched')::boolean or r ->> 'id' <> v_ster::text or r -> 'next' <> '["젖병 정리"]'::jsonb then raise exception 'FAIL: agent log matches step %', r; end if;
+  r := public.care_agent_log_done('{"title":"젖병 소독"}');
+  if not (r ->> 'matched')::boolean or r ->> 'status' <> 'done' then raise exception 'FAIL: agent logs step twice %', r; end if;
+  if public.care_agent_update_todo(v_ster, '{"after_title":""}') ->> 'status' <> 'updated' or (select after_id from public.care_todos where id = v_ster) is not null then
+    raise exception 'FAIL: agent clears after';
+  end if;
+  raise notice 'ok - agent: link by title, today shows ready steps, log done matches steps';
+end $$;
+set request.jwt.claims = '';
+reset role;

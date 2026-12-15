@@ -135,7 +135,7 @@ export function doneText(doneAt, today) {
  */
 export function todayCountText(t, now) {
   const n = Number(t.today_count) || 0;
-  if (!t.repeat || n < 1 || !t.done_at) return '';
+  if ((!t.repeat && !t.after_id) || n < 1 || !t.done_at) return '';
   const min = Math.max(0, Math.floor((now - new Date(t.done_at)) / 60000));
   const h = Math.floor(min / 60);
   const m = min % 60;
@@ -150,29 +150,67 @@ export function doneDay(doneAt) {
   return toKey(new Date(t.getTime() + 9 * 3600000));
 }
 
-/** 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면 */
-export const isDone = (t, today) => (t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
+/** 앞 할 일을 끝내면 차례가 오는 다음 단계인가(supabase/043) */
+export const isStep = (t) => !!t.after_id;
 
 /**
- * 목록을 네 묶음으로(순수 함수).
- *   now      오늘 할 것과 밀린 것(기한이 오늘이거나 지남). 많이 밀린 것이 위
+ * 끝낸 것인가: 한 번짜리는 끝낸 때가 있으면, 되풀이는 오늘 끝내서 다음 날짜로 넘어가 있으면,
+ * 다음 단계는 오늘 끝냈고 그 뒤로 새 차례가 오지 않았으면
+ */
+export const isDone = (t, today) => (isStep(t) ? !t.ready_at && !!t.done_today
+  : t.repeat ? !!t.done_today && !!t.due_date && t.due_date > today : !!t.done_at);
+
+/** 다음 단계의 작은 글: 기다리는 중이면 "아기 빨래 끝나면", 차례가 왔으면 "아기 빨래 다음 차례"(순수 함수) */
+export function stepText(t) {
+  if (!isStep(t)) return '';
+  const head = t.after_title || '앞 할 일';
+  return t.ready_at ? `${head} 다음 차례` : `${head} 끝나면`;
+}
+
+/** 할 일 id → 그것을 끝내면 차례가 오는 다음 단계들의 제목(순수 함수) */
+export function nextTitles(list) {
+  const out = new Map();
+  for (const t of list || []) if (t.after_id) out.set(t.after_id, [...(out.get(t.after_id) || []), t.title]);
+  return out;
+}
+
+/** id 의 앞 할 일을 afterId 로 두면 고리가 되는가(앞 할 일을 따라가다 자기를 만나면). 순수 함수 */
+export function wouldLoop(list, id, afterId) {
+  if (!afterId) return false;
+  if (!id) return false;
+  const byId = new Map((list || []).map((t) => [t.id, t]));
+  let cur = afterId;
+  for (let i = 0; cur && i < 50; i += 1) {
+    if (cur === id) return true;
+    cur = byId.get(cur)?.after_id;
+  }
+  return false;
+}
+
+/**
+ * 목록을 다섯 묶음으로(순수 함수).
+ *   now      오늘 할 것과 밀린 것(기한이 오늘이거나 지남). 차례가 온 다음 단계가 맨 위, 그다음 많이 밀린 것
  *   anytime  기한 없는 한 번짜리
  *   later    앞으로 올 것, 가까운 순
+ *   waiting  앞 할 일이 끝나기를 기다리는 다음 단계(supabase/043)
  *   done     오늘(한국 시간) 끝낸 것만, 방금 끝낸 것이 위. 어제와 그 전에 끝낸 한 번짜리는 목록에서 빠진다
  *            (기록은 디비에 그대로 남고, 오늘 끝낸 일은 '오늘 한눈에'에도 나온다)
  * @param {Todo[]} list
  * @param {string} today
  */
 export function groupTodos(list, today) {
-  const out = { now: [], anytime: [], later: [], done: [] };
+  const out = { now: [], anytime: [], later: [], waiting: [], done: [] };
   for (const t of list || []) {
     if (isDone(t, today)) { if (doneDay(t.done_at) === today) out.done.push(t); }
+    else if (isStep(t)) (t.ready_at ? out.now : out.waiting).push(t);
     else if (!t.due_date) out.anytime.push(t);
     else if (t.due_date <= today) out.now.push(t);
     else out.later.push(t);
   }
-  const byDue = (a, b) => a.due_date.localeCompare(b.due_date) || a.title.localeCompare(b.title, 'ko');
-  out.now.sort(byDue);
+  const byDue = (a, b) => String(a.due_date || '').localeCompare(String(b.due_date || '')) || a.title.localeCompare(b.title, 'ko');
+  const readyFirst = (a, b) => (!!b.ready_at - !!a.ready_at) || String(a.ready_at || '').localeCompare(String(b.ready_at || '')) || byDue(a, b);
+  out.now.sort(readyFirst);
+  out.waiting.sort((a, b) => String(a.after_title || '').localeCompare(String(b.after_title || ''), 'ko') || a.title.localeCompare(b.title, 'ko'));
   out.later.sort(byDue);
   out.done.sort((a, b) => String(b.done_at || '').localeCompare(String(a.done_at || '')));
   return out;
@@ -183,13 +221,16 @@ export function groupTodos(list, today) {
  * @param {{id?: string|null, title: string, note?: string, repeat?: string, due_date?: string, repeat_days?: number[], repeat_every?: number|string}} f
  * @returns {{p?: object, error?: string}}
  */
-export function buildTodo({ id = null, title, note = '', repeat = '', due_date = '', repeat_days = [], repeat_every = '', category = '' }) {
+export function buildTodo({ id = null, title, note = '', repeat = '', due_date = '', repeat_days = [], repeat_every = '', category = '', after_id }) {
   const name = String(title || '').trim();
   if (!name) return { error: '무슨 일인지 써 주세요' };
   if (name.length > TITLE_MAX) return { error: `${TITLE_MAX}자까지 쓸 수 있어요` };
   if (category && !CATEGORIES.some(([k]) => k === category)) return { error: '분류를 다시 골라 주세요' };
-  const p = { title: name, note: String(note || '').trim(), due_date: due_date || '', category: category || '' };
-  if (repeat) {
+  if (id && after_id && id === after_id) return { error: '자기 자신을 앞 할 일로 둘 수 없어요' };
+  // 다음 단계는 날짜·되풀이 없이 앞 할 일을 따른다. 빈 after_id 는 '다음 단계에서 뺀다'
+  const p = { title: name, note: String(note || '').trim(), due_date: after_id ? '' : due_date || '', category: category || '' };
+  if (after_id !== undefined) p.after_id = after_id || '';
+  if (repeat && !after_id) {
     if (!REPEATS.includes(repeat)) return { error: '되풀이를 다시 골라 주세요' };
     p.repeat = repeat;
     if (repeat === 'weekly') {
