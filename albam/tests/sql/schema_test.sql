@@ -1434,4 +1434,44 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - stock qty is not callable directly';
 end $$;
 
+-- ── 039: 끝낸 할 일의 끝낸 때 고치기 ─────────────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  r jsonb; v_one uuid; v_rep uuid; v_at timestamptz := now() - interval '2 hours'; v_today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  v_one := (public.care_set_todo('{"title":"끝낸 때 고치기"}') ->> 'id')::uuid;
+  perform pg_temp.check(public.care_set_todo_done_at(v_one, v_at) ->> 'status' = 'not_done', 'done time: nothing to change before it is done');
+  perform public.care_done_todo(v_one);
+  r := public.care_set_todo_done_at(v_one, now() - interval '3 days');
+  perform pg_temp.check(r ->> 'status' = 'saved', 'done time: a one-off can move to another day');
+  perform pg_temp.check((select done_at = now() - interval '3 days' from public.care_todos where id = v_one)
+                        and (select done_at = now() - interval '3 days' from public.care_todo_log where todo_id = v_one and undone_at is null), 'done time: todo and log both moved');
+  perform pg_temp.check(public.care_set_todo_done_at(v_one, now() + interval '1 hour') ->> 'status' = 'future_time', 'done time: not in the future');
+  perform pg_temp.check(public.care_set_todo_done_at(v_one, now() - interval '40 days') ->> 'status' = 'too_old', 'done time: not older than 30 days');
+  perform pg_temp.check(public.care_set_todo_done_at(gen_random_uuid(), v_at) ->> 'status' = 'not_found', 'done time: unknown todo');
+  perform public.care_done_todo(v_one, false);
+  perform pg_temp.check((select done_at is null from public.care_todos where id = v_one), 'done time: undo still works after the change');
+  perform public.care_cancel_todo(v_one);
+
+  v_rep := (public.care_set_todo(jsonb_build_object('title', '끝낸 때 되풀이', 'repeat', 'daily', 'due_date', v_today)) ->> 'id')::uuid;
+  perform public.care_done_todo(v_rep);
+  perform pg_temp.check(public.care_set_todo_done_at(v_rep, now() - interval '2 days') ->> 'status' = 'other_day', 'done time: a repeating todo stays within the day');
+  -- 그날 0시(한국)로: 같은 날이라 된다
+  r := public.care_set_todo_done_at(v_rep, (v_today::timestamp at time zone 'Asia/Seoul'));
+  perform pg_temp.check(r ->> 'status' = 'saved' and (select due_date = v_today + 1 and done_at = (v_today::timestamp at time zone 'Asia/Seoul') from public.care_todos where id = v_rep),
+                        'done time: repeating todo moved within the day, next date untouched');
+  perform pg_temp.check((public.care_todo_day() -> 'done' @> jsonb_build_array(jsonb_build_object('todo_id', v_rep))), 'done time: still listed for the day');
+  perform public.care_cancel_todo(v_rep);
+end $$;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin
+  perform public.care_set_todo_done_at(gen_random_uuid(), now());
+  raise exception 'FAIL: outsider changed a done time';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot change done times';
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'

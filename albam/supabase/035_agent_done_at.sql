@@ -110,7 +110,7 @@ as $$
 $$;
 
 drop function if exists public.care_agent_done_todo(uuid, text, boolean);
-create function public.care_agent_done_todo(p_id uuid, p_note text default null, p_undo boolean default false, p_done_at timestamptz default null)
+create or replace function public.care_agent_done_todo(p_id uuid, p_note text default null, p_undo boolean default false, p_done_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
