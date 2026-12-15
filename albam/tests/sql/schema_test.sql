@@ -1474,4 +1474,37 @@ end $$;
 set request.jwt.claim.sub = '';
 reset role;
 
+-- ── 040: 기한이 다가온 할 일 알림 ─────────────────────
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$
+declare
+  j jsonb; k text := current_setting('test.push_secret'); v_today date := (now() at time zone 'Asia/Seoul')::date; a uuid; b uuid; c uuid; d uuid; e uuid; f uuid;
+begin
+  perform pg_temp.check((public.care_push_todo_job('wrong-secret-wrong-secret-wrong-secret') ->> 'denied')::boolean, 'todo reminder: wrong secret is denied');
+  a := (public.care_set_todo(jsonb_build_object('title', '알림 오늘', 'due_date', v_today)) ->> 'id')::uuid;
+  b := (public.care_set_todo(jsonb_build_object('title', '알림 내일', 'due_date', v_today + 1)) ->> 'id')::uuid;
+  c := (public.care_set_todo(jsonb_build_object('title', '알림 모레', 'due_date', v_today + 2)) ->> 'id')::uuid;
+  d := (public.care_set_todo(jsonb_build_object('title', '알림 매일', 'repeat', 'daily', 'due_date', v_today)) ->> 'id')::uuid;
+  e := (public.care_set_todo(jsonb_build_object('title', '알림 며칠마다', 'repeat', 'every', 'repeat_every', 3, 'due_date', v_today)) ->> 'id')::uuid;
+  f := (public.care_set_todo(jsonb_build_object('title', '알림 기한 없음')) ->> 'id')::uuid;
+  j := public.care_push_todo_job(k);
+  perform pg_temp.check(j ->> 'title' ~ '^할 일 · (밀린 것 \d+ · )?오늘 \d+ · 내일 \d+$' and j ->> 'tag' = 'todos-' || v_today and j ? 'subs', 'todo reminder: title counts by day (' || (j ->> 'title') || ')');
+  perform pg_temp.check(j ->> 'body' ~ '오늘: .*알림 오늘' and j ->> 'body' ~ '오늘: .*알림 며칠마다' and j ->> 'body' ~ '내일: .*알림 내일', 'todo reminder: body lists today and tomorrow');
+  perform pg_temp.check(j ->> 'body' !~ '알림 모레|알림 매일|알림 기한 없음', 'todo reminder: later, daily and undated todos are left out');
+  perform public.care_done_todo(a);
+  perform public.care_done_todo(e);
+  j := public.care_push_todo_job(k);
+  perform pg_temp.check(j ->> 'body' !~ '알림 오늘|알림 며칠마다', 'todo reminder: done todos are left out');
+  perform public.care_cancel_todo(a); perform public.care_cancel_todo(b); perform public.care_cancel_todo(c);
+  perform public.care_cancel_todo(d); perform public.care_cancel_todo(e); perform public.care_cancel_todo(f);
+end $$;
+do $$ begin
+  perform public.care_todo_reminder();
+  raise exception 'FAIL: family called the reminder directly';
+exception when insufficient_privilege then raise notice 'ok - reminder is for the scheduler only';
+end $$;
+set request.jwt.claim.sub = '';
+reset role;
+
 \echo 'ALL SQL TESTS PASSED'

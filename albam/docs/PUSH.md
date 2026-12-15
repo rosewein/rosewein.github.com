@@ -62,3 +62,17 @@ select id, status_code, left(content, 100), error_msg, created from net._http_re
 | 켰는데 시험 알림이 안 옴 | 위 첫 질의에 줄이 있는지, `last_status` 가 201 인지. 폰의 집중 모드 |
 | 내가 넣은 기록도 옴 | 그 기기의 `has_session` 이 false 면 화면을 한 번 열었다 닫는다 |
 | 한동안 오다가 안 옴 | 구독이 지워졌을 수 있다(푸시 서버가 404·410 을 주면 지운다). [알림 켜기]를 다시 누른다 |
+
+## 할 일 알림 (아침 8시)
+
+기한이 다가온 할 일을 하루 한 번 알린다([`supabase/040_todo_reminder.sql`](../supabase/040_todo_reminder.sql)). 위의 [알림 켜기]를 한 기기로 간다.
+
+- 매일 08:00(한국)에 예약 실행(pg_cron)이 `care_todo_reminder()` 를 부르고, 그것이 Edge Function `care-push` 를 `op=todos` 로 부른다. 문구는 함수가 `care_push_todo_job` 으로 받아 간다.
+- 알리는 것: 안 끝낸 할 일 가운데 기한이 내일까지인 것(밀린 것·오늘·내일). 한 번짜리는 모두, 되풀이는 드문 것(며칠마다·매달)만. 매일·요일 되풀이와 기한 없는 할 일은 뺀다.
+- 알릴 것이 없는 날은 보내지 않는다. 폰이 꺼져 있었으면 6시간 안에 켜질 때 온다.
+- 문구: `할 일 · 밀린 것 1 · 오늘 2 · 내일 1` / `밀린 것: 분유통 세척 / 오늘: … / 내일: …`
+
+시각 바꾸기(UTC 로 쓴다. 한국 8시 = 23시 UTC): `select cron.schedule('care-todo-reminder', '0 23 * * *', 'select public.care_todo_reminder()');`
+끄기: `select cron.unschedule('care-todo-reminder');`
+지금 한 번 보내 보기(SQL Editor): `select public.care_todo_reminder();`
+
