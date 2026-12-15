@@ -70,6 +70,21 @@ export function daySummary(events, from, to, now) {
   return parts.join(' · ');
 }
 
+/** 기록 한 줄(누르면 고치기). 기록 쪽과 PC 대시보드의 최근 기록이 같이 쓴다 */
+export function recRow(e, from, onOpen) {
+  const r = describeRow(e, from);
+  const b = document.createElement('button');
+  b.className = 'rec';
+  const t = document.createElement('span'); t.className = 'time'; t.textContent = r.time;
+  const body = document.createElement('span'); body.className = 'body';
+  const k = document.createElement('span'); k.className = 'val'; k.textContent = r.kind;
+  body.append(k, r.text ? ` ${r.text}` : '');
+  const go = document.createElement('span'); go.className = 'go'; go.textContent = '›'; go.setAttribute('aria-hidden', 'true');
+  b.append(t, body, go);
+  b.addEventListener('click', () => onOpen(e));
+  return b;
+}
+
 /** @param {{api: object, now: () => Date, openEdit: (e: object) => void}} ctx */
 export function setupRecords(ctx) {
   let day = dayKey(ctx.now());
@@ -95,19 +110,7 @@ export function setupRecords(ctx) {
     const events = [...loaded.events].reverse();   // 최근 것이 위
     $('#daySummary').textContent = daySummary(loaded.events, from, new Date(loaded.to), ctx.now());
     $('#dayMsg').textContent = events.length ? '' : '이 날은 기록이 없어요';
-    list.replaceChildren(...events.map((e) => {
-      const r = describeRow(e, from);
-      const b = document.createElement('button');
-      b.className = 'rec';
-      const t = document.createElement('span'); t.className = 'time'; t.textContent = r.time;
-      const body = document.createElement('span'); body.className = 'body';
-      const k = document.createElement('span'); k.className = 'val'; k.textContent = r.kind;
-      body.append(k, r.text ? ` ${r.text}` : '');
-      const go = document.createElement('span'); go.className = 'go'; go.textContent = '›'; go.setAttribute('aria-hidden', 'true');
-      b.append(t, body, go);
-      b.addEventListener('click', () => ctx.openEdit(e));
-      return b;
-    }));
+    list.replaceChildren(...events.map((e) => recRow(e, from, ctx.openEdit)));
   }
 
   async function load() {

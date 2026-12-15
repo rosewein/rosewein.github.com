@@ -26,14 +26,17 @@ import { setupSettings } from './settings.js';
 import { setupPlan } from './plan.js';
 import { setupStock } from './stock.js';
 import { setupPush } from './push.js';
+import { setupDash } from './dash.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const IGNORE_SKEW_MS = 5000;
 const TICK_MS = 15000;
 const TODO_POLL_MS = 120000;
-// 넓은 창(PC): 이 폭부터 입력 · 할 일·일정 · 기록을 세 칸으로 나란히 보여 준다
+// 넓은 창(PC): 이 폭부터 입력과 할 일·일정을 대시보드 한 화면으로 보여 준다(자리는 m/app.css 의 body.dash)
 const WIDE = window.matchMedia('(min-width: 1100px)');
-const DASH = ['home', 'plan', 'records'];
+const DASH = ['home', 'plan'];
+// 대시보드의 '지금' 줄·어제와 견줌: 바뀐 기록이 없어도 이만큼마다 다시 그린다
+const DASH_POLL_MS = 300000;
 const $ = (s) => document.querySelector(s);
 
 function main() {
@@ -63,7 +66,7 @@ function main() {
   ctx.todos = createTodoStore(ctx.api, DEMO ? 'albam.demo.todos' : 'albam.todos', ctx.now);
   ctx.stock = createStockStore(ctx.api, DEMO ? 'albam.demo.stock' : 'albam.stock');
   ctx.toggleTodo = (t) => plan.toggleTodo(t);
-  ctx.openPlan = () => { showView('plan'); plan.show(); stock.load(); if (dash()) $('#viewPlan').scrollIntoView({ block: 'nearest' }); };
+  ctx.openPlan = () => { showView('plan'); plan.show(); stock.load(); };
   const home = setupHome(ctx);
   const entry = setupEntry(ctx);
   const records = setupRecords(ctx);
@@ -72,14 +75,15 @@ function main() {
   ctx.refresh = () => refresh();
   ctx.notify = (text, tone) => notice.show(text, tone);
   ctx.notifyUndo = (text, revert) => notice.showUndo(text, revert, '');
-  ctx.onChange = () => render();
+  ctx.onChange = () => { render(); if (dash()) board.load(); };   // 할 일을 끝내면 하루 띠의 '한 일'에도
   ctx.push = setupPush(ctx);
   const plan = setupPlan(ctx);
   const stock = setupStock(ctx);
   const settings = setupSettings(ctx);
+  const board = setupDash(ctx);
 
   // ── 쪽 바꾸기(아래 탭) ──
-  // 넓은 창(PC)에서는 입력 · 할 일·일정 · 기록을 한꺼번에 보여 준다('한눈에'). 통계·설정은 따로
+  // 넓은 창(PC)에서는 입력과 할 일·일정을 한 화면으로 보여 준다('대시보드'). 기록·통계·설정은 따로
   let view = 'home';
   const dash = () => WIDE.matches && DASH.includes(view);
   /** 그 쪽이 지금 보이는가 */
@@ -87,12 +91,13 @@ function main() {
   function showView(next) {
     view = WIDE.matches && DASH.includes(next) ? 'home' : next;
     document.body.classList.toggle('wide', WIDE.matches);
+    document.body.classList.toggle('dash', dash());
     for (const t of document.querySelectorAll('#tabs [data-view]')) t.classList.toggle('on', t.dataset.view === view);
-    $('#tabs [data-view="home"]').textContent = WIDE.matches ? '한눈에' : '입력';
+    $('#tabs [data-view="home"]').textContent = WIDE.matches ? '대시보드' : '입력';
     $('#homeCol').hidden = !showing('home');
     $('#viewHome').hidden = !showing('home');
     $('#viewPlan').hidden = !showing('plan');
-    $('#viewRecords').hidden = !showing('records');
+    $('#viewRecords').hidden = view !== 'records';
     $('#viewStats').hidden = view !== 'stats';
     $('#viewSettings').hidden = view !== 'settings';
     $('#top').hidden = !showing('home');   // 다른 쪽은 머리가 따로 있다
@@ -101,13 +106,15 @@ function main() {
   /** 보이게 된 쪽의 내용을 받는다 */
   function loadShown() {
     if (showing('plan')) { plan.show(); stock.load(); }
-    if (showing('records')) records.show();
+    if (dash()) board.load();
+    if (view === 'records') records.show();
     if (view === 'stats') stats.show();
     if (view === 'settings') settings.show();
   }
   for (const b of document.querySelectorAll('#tabs [data-view]')) {
     b.addEventListener('click', () => { showView(b.dataset.view); loadShown(); });
   }
+  $('#dashAllRecords').addEventListener('click', () => { showView('records'); records.show(); });
   // 창 크기가 바뀌어 넓은 창 ↔ 좁은 창을 넘나들 때
   WIDE.addEventListener('change', () => { showView(view); if (ctx.api.isLoggedIn()) loadShown(); });
 
@@ -137,7 +144,7 @@ function main() {
       if (r.summary) state.summary = r.summary;
       // 게움 칸(오늘 몇 번·마지막 시각)은 하루 기록에서 센다. 최근 기록이 바뀌었거나 날이 바뀌었을 때만 다시 받는다
       const mark = `${ctx.now().toDateString()}|${(state.summary?.recent || []).map((e) => `${e.id}@${e.at}`).join(',')}`;
-      if (mark !== spitMark) { spitMark = mark; home.loadSpits(); }
+      if (mark !== spitMark) { spitMark = mark; home.loadSpits(); if (dash()) board.load(); }
       if (used && !document.querySelector('dialog[open]')) stock.load();
       if (!r.stale && r.summary?.server_time && r.summary._received_at) {
         const skew = new Date(r.summary.server_time).getTime() - r.summary._received_at;
@@ -273,7 +280,7 @@ function main() {
     plan.syncCalendars();
     stock.load();
     ctx.push.sync();
-    if (dash()) { plan.show(); records.show(); }   // 넓은 창: 처음부터 세 쪽이 다 보인다
+    if (dash()) { plan.show(); board.load(); }   // 넓은 창: 처음부터 할 일·일정도 보인다
   }
 
   // ── 주기 작업 ──
@@ -283,6 +290,7 @@ function main() {
   // 아이폰 캘린더에 넣은 새 일정도 그때 가져오게 한다(서버가 15분에 한 번만 읽는다)
   const reloadTodos = () => { if (document.visibilityState === 'visible' && ctx.api.isLoggedIn() && !document.querySelector('dialog[open]')) { plan.loadTodos(); plan.syncCalendars(); stock.load(); } };
   setInterval(reloadTodos, TODO_POLL_MS);
+  setInterval(() => { if (dash() && document.visibilityState === 'visible' && ctx.api.isLoggedIn()) board.load(); }, DASH_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); reloadTodos(); } });
   window.addEventListener('online', () => ctx.api.flush().then(refresh).catch(() => {}));
   window.addEventListener('offline', () => { state.stale = true; render(); });

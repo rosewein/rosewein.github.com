@@ -17,7 +17,8 @@
 <!-- 알밤보드 개인 폰 화면(세로). 거실 화면과 같은 Supabase·같은 통신 창구(../src/api)를 쓴다. 화면만 따로 짰다.
      쪽: 입력(수유·기저귀·잠 카드, 더 넣기, 오늘 할 일) / 할 일·일정(할 일, 가족 일정) / 기록(날짜별 목록, 고치기)
          / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(접종표, 검진, 문구, 더 넣기 버튼)
-     PC 처럼 넓은 창(1100px 이상)에서는 입력·할 일·일정·기록 세 쪽을 나란히 보여 준다(한눈에). 탭은 위로 올라간다 -->
+     PC 처럼 넓은 창(1100px 이상)에서는 입력과 할 일·일정을 대시보드 한 화면으로 보여 준다(자리는 m/app.css 의 body.dash,
+     오늘 요약·하루 띠·최근 기록은 m/dash.js). 탭은 위로 올라간다. class="dashOnly" 는 대시보드에서만 보인다 -->
 <div id="homeCol">
 <header id="top">
   <div id="today"></div>
@@ -62,6 +63,30 @@
     <div class="row"><button class="btn grow" id="sleepBtn"></button></div>
   </section>
 
+  <!-- PC 대시보드에서만(m/dash.js): 오늘 요약, 하루 띠, 최근 기록 -->
+  <section class="card dashOnly" id="dashSum">
+    <div class="head"><span class="label">오늘</span><span class="detail">어제 이 시각까지와 견줌</span></div>
+    <div class="sumGrid">
+      <div><b id="sumFeed">–</b><span id="sumFeedSub">수유</span></div>
+      <div><b id="sumDiaper">–</b><span id="sumDiaperSub">기저귀</span></div>
+      <div><b id="sumNap">–</b><span id="sumNapSub">낮잠</span></div>
+      <div><b id="sumNight">–</b><span>밤잠</span></div>
+    </div>
+    <div class="hint" id="sumDiff"></div>
+  </section>
+  <section class="dashOnly" id="dashTimeline">
+    <div class="secHead"><h2>오늘 하루</h2><span class="hint" id="dashNow"></span></div>
+    <div id="dashTracks"></div>
+    <div class="hint" id="dashMsg">오늘 기록을 받는 중이에요</div>
+  </section>
+  <section class="dashOnly" id="dashRecent">
+    <div class="secHead"><h2>최근 기록</h2><button class="btn small" id="dashAllRecords">전체 보기 ›</button></div>
+    <div id="dashRecentList"></div>
+    <div class="hint" id="dashRecentMsg"></div>
+  </section>
+
+  <!-- 게움 + 더 넣기 묶음: 폰에서는 없는 것처럼, 대시보드에서는 한 칸 -->
+  <div id="moreCol">
   <!-- 게움: 누르면 지금 시각으로 바로 저장. 지난 시각·메모는 더 넣기의 [게움]으로(m/home.js) -->
   <section class="card" id="spitCard">
     <div class="row">
@@ -73,10 +98,11 @@
     </div>
   </section>
 
-  <section>
+  <section id="moreSec">
     <h2>더 넣기</h2>
     <div id="moreGrid"></div>
   </section>
+  </div>
 
   <!-- 오늘 할 일: 기한이 오늘이거나 지난 것. ○ 를 누르면 끝냄(m/home.js, 줄은 m/plan.js 의 todoRow) -->
   <section id="todayTodoSec" hidden>
@@ -95,7 +121,7 @@
 
 <main id="viewPlan" hidden>
   <!-- 오늘 한눈에(m/glance.js): 오늘 한 일을 분류별 줄에 막대로. 세훈이 기록은 육아 줄 -->
-  <section>
+  <section id="glanceSec">
     <div class="secHead"><h2>오늘 한눈에</h2></div>
     <div class="glanceTiles">
       <div class="glanceTile"><b id="glanceCount">–</b><span>한 일</span></div>
@@ -107,16 +133,18 @@
     <div class="hint" id="glanceEmpty">오늘 기록을 받는 중이에요</div>
   </section>
   <!-- 재고(m/stock.js): 기저귀(단계별)·분유. 기록한 만큼 줄어들고, 며칠분인지·언제까지 주문할지 -->
-  <section>
+  <section id="stockSec">
     <div class="secHead"><h2>재고</h2><span class="row"><button class="btn small" id="stockAdd">+ 기저귀</button><button class="btn small" id="stockAddFormula">+ 분유</button></span></div>
     <div id="stockKinds"></div>
     <div class="hint" id="stockEmpty">재고를 받는 중이에요</div>
   </section>
-  <section>
+  <section id="todoSec">
     <div class="secHead"><h2>할 일</h2><button class="btn small" id="todoAdd">+ 할 일 넣기</button></div>
     <div id="todoList"></div>
     <div class="hint" id="todoEmpty">넣어 둔 할 일이 없어요</div>
   </section>
+  <!-- 일정 + 아이폰 캘린더 묶음: 폰에서는 없는 것처럼, 대시보드에서는 한 칸 -->
+  <div id="apptCol">
   <section>
     <div class="secHead"><h2>일정</h2><button class="btn small" id="apptAdd">+ 일정 넣기</button></div>
     <div id="apptList"></div>
@@ -129,6 +157,7 @@
     <div class="hint" id="calEmpty">아이폰 캘린더에서 '공개 캘린더'를 켜고 그 주소를 넣으면, 거기 넣은 일정이 여기 일정에 같이 보여요.</div>
     <button class="btn small" id="calSync" hidden>지금 가져오기</button>
   </section>
+  </div>
 </main>
 
 <!-- 기록 쪽(m/records.js): 날짜를 넘기며 그날 기록. 줄을 누르면 고치기 -->

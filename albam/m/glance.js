@@ -23,6 +23,7 @@ const ROWS = [...CATEGORIES, ['etc', '기타']];
 const ONGOING = (e) => !e.ended_at && (e.kind === 'sleep' || e.feeding);
 const NIGHT_FROM_HOUR = 18;
 const NIGHT_UNTIL_HOUR = 6;
+const HOURS_A_DAY = 24;
 
 /** 밤잠인가(순수 함수): detail.when 이 'night', 없으면 시작이 18시~6시 사이(supabase/003 과 같은 규칙) */
 export function isNightSleep(e) {
@@ -62,6 +63,47 @@ export function buildGlance({ events = [], done = [], from, to, now }) {
 }
 
 /**
+ * 줄마다 하루 띠를 그린다(오늘 한눈에와 PC 대시보드(m/dash.js)가 같이 쓴다). 맨 아래에 시각 눈금.
+ * @param {Element} box
+ * @param {{key: string, label: string, items: {start: Date, end: Date|null, text: string, tone?: string}[]}[]} rows  줄 색은 .c-<key>, 막대 색을 따로 줄 때는 tone(.t-<tone>)
+ * @param {{from: Date, to: Date, now: Date, onPick: (text: string) => void, tickHours?: number}} o  tickHours = 눈금 간격(시간)
+ */
+export function drawTracks(box, rows, { from, to, now, onPick, tickHours = 6 }) {
+  const span = to - from;
+  const pct = (d) => `${Math.max(0, Math.min(100, ((d - from) / span) * 100))}%`;
+  const nodes = rows.map((r) => {
+    const row = el('div', 'glanceRow');
+    row.append(el('span', 'glanceLabel', r.label));
+    const track = el('div', `glanceTrack c-${r.key}`);
+    for (const i of r.items) {
+      const bar = el('button', `glanceBar${i.end ? ' range' : ''}${i.tone ? ` t-${i.tone}` : ''}`);
+      bar.type = 'button';
+      bar.style.left = pct(i.start);
+      if (i.end) bar.style.width = `calc(${pct(i.end)} - ${pct(i.start)})`;
+      bar.setAttribute('aria-label', i.text);
+      bar.title = i.text;   // PC: 올려 두면 내용이 뜬다
+      bar.addEventListener('click', () => onPick(i.text));
+      track.append(bar);
+    }
+    if (now > from && now < to) { const line = el('span', 'glanceNow'); line.style.left = pct(now); track.append(line); }
+    row.append(track);
+    return row;
+  });
+  // 시각 눈금: 하루 시작 시각(설정, 보통 0시)부터
+  const axis = el('div', 'glanceRow glanceAxis');
+  axis.append(el('span', 'glanceLabel'));
+  const ticks = el('div', 'glanceTicks');
+  const n = Math.round(HOURS_A_DAY / tickHours);
+  for (let i = 0; i <= n; i++) {
+    const t = el('span', null, `${(from.getHours() + i * tickHours) % HOURS_A_DAY || (i === n ? HOURS_A_DAY : 0)}시`);
+    t.style.left = `${(i / n) * 100}%`;
+    ticks.append(t);
+  }
+  axis.append(ticks);
+  box.replaceChildren(...nodes, ...(nodes.length ? [axis] : []));
+}
+
+/**
  * @param {{api: object, now: () => Date, notify: (text: string, tone?: string) => void}} ctx
  */
 export function setupGlance(ctx) {
@@ -73,36 +115,7 @@ export function setupGlance(ctx) {
     $('#glanceLast').textContent = g.last ? formatClock(g.last) : '–';
     $('#glanceEmpty').hidden = g.count > 0;
     $('#glanceLegend').textContent = g.count ? `${g.rows.map((r) => `${r.label} ${r.items.length}`).join(' · ')} · 막대를 누르면 내용이 보여요` : '';
-    const span = to - from;
-    const pct = (d) => `${Math.max(0, Math.min(100, ((d - from) / span) * 100))}%`;
-    const nodes = g.rows.map((r) => {
-      const row = el('div', 'glanceRow');
-      row.append(el('span', 'glanceLabel', r.label));
-      const track = el('div', `glanceTrack c-${r.key}`);
-      for (const i of r.items) {
-        const bar = el('button', `glanceBar${i.end ? ' range' : ''}`);
-        bar.type = 'button';
-        bar.style.left = pct(i.start);
-        if (i.end) bar.style.width = `calc(${pct(i.end)} - ${pct(i.start)})`;
-        bar.setAttribute('aria-label', i.text);
-        bar.addEventListener('click', () => ctx.notify(i.text));
-        track.append(bar);
-      }
-      if (now > from && now < to) { const line = el('span', 'glanceNow'); line.style.left = pct(now); track.append(line); }
-      row.append(track);
-      return row;
-    });
-    // 시각 눈금: 하루 시작 시각(설정, 보통 0시)부터 6시간마다
-    const axis = el('div', 'glanceRow glanceAxis');
-    axis.append(el('span', 'glanceLabel'));
-    const ticks = el('div', 'glanceTicks');
-    for (let i = 0; i <= 4; i++) {
-      const t = el('span', null, `${(from.getHours() + i * 6) % 24 || (i === 4 ? 24 : 0)}시`);
-      t.style.left = `${i * 25}%`;
-      ticks.append(t);
-    }
-    axis.append(ticks);
-    $('#glanceRows').replaceChildren(...nodes, ...(nodes.length ? [axis] : []));
+    drawTracks($('#glanceRows'), g.rows, { from, to, now, onPick: (text) => ctx.notify(text) });
   }
 
   async function load() {
