@@ -31,6 +31,9 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const IGNORE_SKEW_MS = 5000;
 const TICK_MS = 15000;
 const TODO_POLL_MS = 120000;
+// 넓은 창(PC): 이 폭부터 입력 · 할 일·일정 · 기록을 세 칸으로 나란히 보여 준다
+const WIDE = window.matchMedia('(min-width: 1100px)');
+const DASH = ['home', 'plan', 'records'];
 const $ = (s) => document.querySelector(s);
 
 function main() {
@@ -51,7 +54,7 @@ function main() {
   };
   ctx.measures = createMeasures(ctx, DEMO ? 'albam.demo.measures' : 'albam.measures');
   ctx.upcoming = createUpcoming(ctx, DEMO ? 'albam.demo.upcoming' : 'albam.upcoming');
-  const notice = createNotice({ undoSeconds: cfg.undoSeconds, onUndone: async () => { spitMark = ''; await refresh(); if (view === 'records') records.reload(); } });
+  const notice = createNotice({ undoSeconds: cfg.undoSeconds, onUndone: async () => { spitMark = ''; await refresh(); if (showing('records')) records.reload(); } });
   ctx.phrases = createPhrases(ctx, DEMO ? 'albam.demo.phrases' : 'albam.phrases', {
     labelOf: (kind) => recordType(kind)?.label || kind,
     onChange: () => { render(); entry.refreshChips(); if (view === 'settings') settings.render(); },
@@ -60,7 +63,7 @@ function main() {
   ctx.todos = createTodoStore(ctx.api, DEMO ? 'albam.demo.todos' : 'albam.todos', ctx.now);
   ctx.stock = createStockStore(ctx.api, DEMO ? 'albam.demo.stock' : 'albam.stock');
   ctx.toggleTodo = (t) => plan.toggleTodo(t);
-  ctx.openPlan = () => { showView('plan'); plan.show(); stock.load(); };
+  ctx.openPlan = () => { showView('plan'); plan.show(); stock.load(); if (dash()) $('#viewPlan').scrollIntoView({ block: 'nearest' }); };
   const home = setupHome(ctx);
   const entry = setupEntry(ctx);
   const records = setupRecords(ctx);
@@ -76,27 +79,37 @@ function main() {
   const settings = setupSettings(ctx);
 
   // ── 쪽 바꾸기(아래 탭) ──
+  // 넓은 창(PC)에서는 입력 · 할 일·일정 · 기록을 한꺼번에 보여 준다('한눈에'). 통계·설정은 따로
   let view = 'home';
+  const dash = () => WIDE.matches && DASH.includes(view);
+  /** 그 쪽이 지금 보이는가 */
+  function showing(v) { return view === v || (dash() && DASH.includes(v)); }
   function showView(next) {
-    view = next;
+    view = WIDE.matches && DASH.includes(next) ? 'home' : next;
+    document.body.classList.toggle('wide', WIDE.matches);
     for (const t of document.querySelectorAll('#tabs [data-view]')) t.classList.toggle('on', t.dataset.view === view);
-    $('#viewHome').hidden = view !== 'home';
-    $('#viewPlan').hidden = view !== 'plan';
-    $('#viewRecords').hidden = view !== 'records';
+    $('#tabs [data-view="home"]').textContent = WIDE.matches ? '한눈에' : '입력';
+    $('#homeCol').hidden = !showing('home');
+    $('#viewHome').hidden = !showing('home');
+    $('#viewPlan').hidden = !showing('plan');
+    $('#viewRecords').hidden = !showing('records');
     $('#viewStats').hidden = view !== 'stats';
     $('#viewSettings').hidden = view !== 'settings';
-    $('#top').hidden = view !== 'home';   // 다른 쪽은 머리가 따로 있다
+    $('#top').hidden = !showing('home');   // 다른 쪽은 머리가 따로 있다
     window.scrollTo(0, 0);
   }
-  for (const b of document.querySelectorAll('#tabs [data-view]')) {
-    b.addEventListener('click', () => {
-      showView(b.dataset.view);
-      if (view === 'plan') { plan.show(); stock.load(); }
-      if (view === 'records') records.show();
-      if (view === 'stats') stats.show();
-      if (view === 'settings') settings.show();
-    });
+  /** 보이게 된 쪽의 내용을 받는다 */
+  function loadShown() {
+    if (showing('plan')) { plan.show(); stock.load(); }
+    if (showing('records')) records.show();
+    if (view === 'stats') stats.show();
+    if (view === 'settings') settings.show();
   }
+  for (const b of document.querySelectorAll('#tabs [data-view]')) {
+    b.addEventListener('click', () => { showView(b.dataset.view); loadShown(); });
+  }
+  // 창 크기가 바뀌어 넓은 창 ↔ 좁은 창을 넘나들 때
+  WIDE.addEventListener('change', () => { showView(view); if (ctx.api.isLoggedIn()) loadShown(); });
 
   function render() {
     home.render();
@@ -165,7 +178,7 @@ function main() {
     }
     notice.showUndo(describeEvent(ev, ctx.now()) + queued(r), () => ctx.api.cancelEvent(r.id));
     await refresh();
-    if (view === 'records') records.reload();
+    if (showing('records')) records.reload();
     if (view === 'stats') stats.reload();
     if (view === 'settings') settings.show();
     return r.status;
@@ -260,6 +273,7 @@ function main() {
     plan.syncCalendars();
     stock.load();
     ctx.push.sync();
+    if (dash()) { plan.show(); records.show(); }   // 넓은 창: 처음부터 세 쪽이 다 보인다
   }
 
   // ── 주기 작업 ──
@@ -274,6 +288,7 @@ function main() {
   window.addEventListener('offline', () => { state.stale = true; render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
 
+  showView('home');
   render();
   if (ctx.api.isConfigured() && ctx.api.isLoggedIn()) start();
   else showLogin();

@@ -882,6 +882,36 @@ async function wakeFlow(browser, base) {
 
 // ── 개인 폰 화면(m/): 세로 390x844 ──
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul' };
+/** 넓은 창(PC): 입력 · 할 일·일정 · 기록이 세 칸으로 나란히, 탭은 한눈에·통계·설정. 좁히면 폰 화면으로 돌아간다 */
+async function wideFlow(browser, base) {
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}m/?demo`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#feedBtn')?.textContent.startsWith('수유'));
+  await page.waitForFunction(() => document.querySelectorAll('#todoList .todo').length > 0 && document.querySelectorAll('#viewRecords .rec').length > 0);
+  const left = (id) => page.$eval(id, (n) => Math.round(n.getBoundingClientRect().left));
+  const tabs = () => page.$$eval('#tabs button', (b) => b.filter((x) => x.offsetParent).map((x) => x.textContent).join('|'));
+  check(await left('#viewHome') < await left('#viewPlan') && await left('#viewPlan') < await left('#viewRecords'), '넓은 창: 입력 · 할 일·일정 · 기록이 세 칸으로 나란히');
+  check(await tabs() === '한눈에|통계|설정', `넓은 창: 탭은 한눈에·통계·설정 (${await tabs()})`);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '넓은 창: 옆으로 안 넘침');
+  await page.click('#feedBtn');
+  await page.waitForFunction(() => /수유 200ml/.test(document.querySelector('#viewRecords .rec')?.textContent || ''));
+  check(true, '넓은 창: 넣은 기록이 옆 기록 칸에 바로');
+  await page.click('#tabs [data-view="stats"]');
+  check(await page.isVisible('#viewStats') && !(await page.isVisible('#viewPlan')) && !(await page.isVisible('#viewHome')), '넓은 창: 통계는 혼자');
+  await page.click('#tabs [data-view="home"]');
+  check(await page.isVisible('#viewHome') && await page.isVisible('#viewPlan') && await page.isVisible('#viewRecords'), '넓은 창: 한눈에로 돌아오면 세 칸');
+  await shot(page, 'phone-wide');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => !document.body.classList.contains('wide'));
+  check(await tabs() === '입력|할 일·일정|기록|통계|설정' && await page.isVisible('#viewHome') && !(await page.isVisible('#viewPlan')), `좁히면 폰 화면으로 (${await tabs()})`);
+  check(errors.length === 0, `넓은 창: 페이지 오류 없음 ${errors.join(' ')}`);
+  await page.context().close();
+}
+
 async function phoneFlow(browser, base) {
   const page = await (await browser.newContext(PHONE)).newPage();
   const errors = [];
@@ -1283,11 +1313,11 @@ async function phoneFlow(browser, base) {
   check(await text(page, '#noticeText') === '끝냈어요 · 기저귀 사기', '한 번짜리를 끝냄');
   // 끝낸 할 일은 고치기 창에서 끝낸 때도 바꿀 수 있다(039): 미래는 안 되고, 어제로 옮기면 오늘 '끝낸 것'에서 빠진다
   await page.click('#todoList [aria-label="기저귀 사기 고치기"]');
-  check(await page.isVisible('#todoDoneField') && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(await page.inputValue('#todoDoneAt')), `끝낸 할 일 고치기: 끝낸 때 칸 (${await page.inputValue('#todoDoneAt')})`);
+  check(await page.isVisible('#todoDoneField') && /^\d{4}-\d\d-\d\d$/.test(await page.inputValue('#todoDoneDate')) && /^\d\d:\d\d$/.test(await page.inputValue('#todoDoneTime')), `끝낸 할 일 고치기: 끝낸 때 칸 (${await page.inputValue('#todoDoneDate')} ${await page.inputValue('#todoDoneTime')})`);
   const localInput = (ms) => page.evaluate((t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }, ms);
-  await page.fill('#todoDoneAt', await localInput(Date.now() + 3600000));
-  check(await page.$eval('#todoDoneAt', (n) => n.validity.rangeOverflow), '끝낸 때를 미래로는 못 넣음(칸이 막는다)');
-  await page.fill('#todoDoneAt', await localInput(Date.now() - 86400000));
+  await page.fill('#todoDoneDate', (await localInput(Date.now() + 86400000)).slice(0, 10));
+  check(await page.$eval('#todoDoneDate', (n) => n.validity.rangeOverflow), '끝낸 때를 미래로는 못 넣음(칸이 막는다)');
+  await page.fill('#todoDoneDate', (await localInput(Date.now() - 86400000)).slice(0, 10));
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => !document.querySelector('#todo').open && !/기저귀 사기/.test(document.querySelector('#todoList').textContent));
   check(true, '끝낸 때를 어제로 바꾸면 오늘 끝낸 것에서 빠짐');
@@ -1296,9 +1326,14 @@ async function phoneFlow(browser, base) {
   await page.click('#todoClose');
   // 넣을 때 끝낸 때를 같이 넣으면 바로 끝낸 일로 들어간다
   await page.click('#todoAdd');
-  check(await page.isVisible('#todoDoneField') && await page.inputValue('#todoDoneAt') === '' && /이미 끝냈으면/.test(await text(page, '#todoDoneLabel')), '할 일 넣기 창: 끝낸 때 칸은 비어 있음');
+  check(await page.isVisible('#todoDoneField') && await page.inputValue('#todoDoneDate') === '' && await page.inputValue('#todoDoneTime') === '' && /이미 끝냈으면/.test(await text(page, '#todoDoneLabel')), '할 일 넣기 창: 끝낸 때 칸은 비어 있음');
   await page.fill('#todoName', '쓰레기 버리기');
-  await page.fill('#todoDoneAt', await localInput(Date.now() - 60000));
+  // 날짜만 넣으면 시각도 넣으라고 알린다(빈 것으로 저장하지 않는다)
+  const minuteAgo = await localInput(Date.now() - 60000);
+  await page.fill('#todoDoneDate', minuteAgo.slice(0, 10));
+  await page.click('#todoForm button[type=submit]');
+  check(await text(page, '#todoMsg') === '끝낸 시각도 넣어 주세요' && await page.isVisible('#todo'), '끝낸 날만 넣으면 시각을 물음');
+  await page.fill('#todoDoneTime', minuteAgo.slice(11));
   await page.click('#todoForm button[type=submit]');
   await page.waitForFunction(() => /✓쓰레기 버리기/.test(document.querySelector('#todoList').textContent));
   check(await text(page, '#noticeText') === '끝낸 일로 넣었어요', `끝낸 때를 넣으면 끝낸 일로 (${await text(page, '#noticeText')})`);
@@ -1554,6 +1589,7 @@ try {
   console.log('# 호출어'); await wakeFlow(browser, base);
   console.log('# Supabase(가짜)'); await supabaseFlow(browser, base);
   console.log('# 개인 폰 화면'); await phoneFlow(browser, base);
+  console.log('# 개인 폰 화면: 넓은 창(PC)'); await wideFlow(browser, base);
   console.log('# 새 기록 알림'); await pushFlow(browser, base);
 } finally {
   await browser.close();

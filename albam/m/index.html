@@ -16,7 +16,9 @@
 <body>
 <!-- 알밤보드 개인 폰 화면(세로). 거실 화면과 같은 Supabase·같은 통신 창구(../src/api)를 쓴다. 화면만 따로 짰다.
      쪽: 입력(수유·기저귀·잠 카드, 더 넣기, 오늘 할 일) / 할 일·일정(할 일, 가족 일정) / 기록(날짜별 목록, 고치기)
-         / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(접종표, 검진, 문구, 더 넣기 버튼) -->
+         / 통계(주간 시간표, 날짜별 막대, 성장곡선) / 설정(접종표, 검진, 문구, 더 넣기 버튼)
+     PC 처럼 넓은 창(1100px 이상)에서는 입력·할 일·일정·기록 세 쪽을 나란히 보여 준다(한눈에). 탭은 위로 올라간다 -->
+<div id="homeCol">
 <header id="top">
   <div id="today"></div>
   <div id="age"></div>
@@ -89,6 +91,8 @@
 </main>
 
 <!-- 할 일·일정 쪽(m/plan.js): 할 일(한 번짜리 + 되풀이)과 가족 일정. 바꾼 것은 다른 폰에도 같이 보인다 -->
+</div>
+
 <main id="viewPlan" hidden>
   <!-- 오늘 한눈에(m/glance.js): 오늘 한 일을 분류별 줄에 막대로. 세훈이 기록은 육아 줄 -->
   <section>
@@ -326,7 +330,10 @@
     <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
     <label class="field"><span>메모</span><input type="text" id="todoNote" autocomplete="off"></label>
     <!-- 끝낸 할 일을 고칠 때: ○ 를 나중에 눌렀으면 실제로 한 때로 바꾼다(supabase/039). 새로 넣을 때: 이미 한 일이면 끝낸 때를 넣는다 -->
-    <label class="field" id="todoDoneField" hidden><span id="todoDoneLabel">끝낸 때</span><input type="datetime-local" id="todoDoneAt"></label>
+    <!-- 날짜와 시각을 따로 둔다: PC 에서 자판으로 넣을 때 한 칸(datetime-local)은 연·월·일·오전/오후·시·분을 다 채워야 값이 되어, 시각만 치면 빈 것으로 저장됐다 -->
+    <div class="field" id="todoDoneField" hidden><span id="todoDoneLabel">끝낸 때</span>
+      <div class="two"><input type="date" id="todoDoneDate" aria-label="끝낸 날"><input type="time" id="todoDoneTime" aria-label="끝낸 시각"></div>
+    </div>
     <div class="hint warn" id="todoMsg"></div>
     <div class="row">
       <button type="button" class="btn" id="todoClose">닫기</button>
