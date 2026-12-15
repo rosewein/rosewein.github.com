@@ -3,7 +3,7 @@
 // (tests/unit/service-worker.test.mjs 가 src·styles 의 파일이 모두 들어 있는지 확인한다.)
 // Supabase 요청(다른 출처)은 건드리지 않는다. 기록 다시 보내기는 src/api/queue.js 가 맡는다.
 
-const VERSION = 'albam-v83';
+const VERSION = 'albam-v84';
 const FILES = [
   './',
   './index.html',
@@ -66,6 +66,7 @@ const FILES = [
   './m/plan.js',
   './m/glance.js',
   './m/dash.js',
+  './m/goods.js',
   './m/stock.js',
   './m/push.js',
   './src/ui/pages.js',
@@ -77,6 +78,7 @@ const FILES = [
   './src/sun.js',
   './src/todos.js',
   './src/stock.js',
+  './src/goods.js',
 ];
 
 self.addEventListener('install', (e) => {

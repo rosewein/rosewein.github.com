@@ -241,6 +241,24 @@ body.light { --corrected: #3f5fae; }
 .todoGroup + .rec { border-top: 0; }
 #stockMove button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
+/* 집안 물건(m/goods.js): 이름·작은 글 … 남은 수 [−1]. 살 때인 것은 남은 수를 빨갛게 + 작은 글로도 알린다 */
+#goodsList, #goodsLog { display: flex; flex-direction: column; }
+.goodsRow { display: flex; align-items: center; gap: 8px; min-height: 52px; border-top: 1px solid var(--line); }
+.todoGroup + .goodsRow, .goodsRow:first-child { border-top: 0; }
+.goodsRow .body {
+  flex: 1; min-width: 0; min-height: 44px; padding: 6px 0; display: flex; flex-direction: column; justify-content: center; text-align: left;
+  background: none; border: 0; color: var(--text); font: inherit;
+}
+.goodsRow .name { overflow-wrap: anywhere; }
+.goodsRow .left { flex: none; white-space: nowrap; }
+.goodsRow.low .left { color: var(--warn); }
+.goodsRow .again { flex: none; min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid var(--line-hi); border-radius: 22px; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; }
+.goodsRow .again:active { background: var(--btn-press); }
+.goodsLogRow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.goodsLogRow .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+dialog h2.sub { font-size: 13px; font-weight: 400; color: var(--dim); margin: 4px 0; }
+#goodsLink { display: inline-flex; align-items: center; align-self: flex-start; text-decoration: none; }
+
 /* 설정 쪽 */
 .secHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .secHead h2 { margin: 0; }
@@ -333,7 +351,7 @@ dialog p { margin: 12px 0; }
 
 /* 넓은 창(PC, 1100px 이상. m/main.js 가 body.wide 를 붙인다): 탭이 위로 올라간다. 기록·통계·설정은 한 칸으로 가운데 */
 .dashOnly { display: none; }
-#apptCol, #moreCol { display: contents; }
+#apptCol, #moreCol, #stockCol { display: contents; }
 body.wide { max-width: 760px; padding: 76px 32px 24px; }
 body.wide #tabs {
   top: 0; bottom: auto; height: 52px; padding: 0 32px; justify-content: center; gap: 8px;
@@ -376,17 +394,17 @@ body.dash #dashTimeline { grid-area: tl; }
 body.dash #todoSec { grid-area: todo; }
 body.dash #apptCol { grid-area: appt; display: flex; flex-direction: column; gap: 16px; }
 body.dash #dashRecent { grid-area: recent; }
-body.dash #stockSec { grid-area: stock; }
+body.dash #stockCol { grid-area: stock; display: flex; flex-direction: column; gap: 16px; }
 body.dash #moreCol { grid-area: more; display: flex; flex-direction: column; gap: 10px; }
 body.dash #spitCard { background: none; border: 0; padding: 0; }
 body.dash #moreSec h2 { display: none; }
 body.dash #moreGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body.dash #moreGrid .btn { height: 44px; padding: 0 2px; font-size: 12.5px; letter-spacing: -0.05em; background: var(--btn); }
 /* 카드가 아니던 칸도 대시보드에서는 카드 모양으로. 긴 목록은 칸 안에서 스크롤 */
-body.dash #dashTimeline, body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockSec, body.dash #moreCol {
+body.dash #dashTimeline, body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockCol, body.dash #moreCol {
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0;
 }
-body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockSec { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+body.dash #todoSec, body.dash #apptCol, body.dash #dashRecent, body.dash #stockCol { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 body.dash .card { min-width: 0; }
 body.dash #dashRecentList { display: flex; flex-direction: column; }
 body.dash #dashRecent .rec { grid-template-columns: 96px 1fr 12px; }

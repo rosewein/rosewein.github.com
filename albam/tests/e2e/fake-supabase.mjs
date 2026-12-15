@@ -88,6 +88,8 @@ export async function createFakeSupabase(context) {
         return reply(200, { today: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), todos: [] });
       case '/rest/v1/rpc/care_stock':
         return reply(200, { today: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), lead_days: 2, spare_days: 3, rates: { diaper: null }, items: [] });
+      case '/rest/v1/rpc/care_goods':
+        return reply(200, { today: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), items: [] });
       case '/rest/v1/rpc/care_set_todo':
       case '/rest/v1/rpc/care_done_todo':
       case '/rest/v1/rpc/care_set_todo_done_at':
