@@ -403,3 +403,13 @@ body.dash #dashRecent .rec { grid-template-columns: 96px 1fr 12px; }
 .glanceBar.t-poo { background: var(--poo); width: 7px; min-width: 7px; margin-left: -3px; box-shadow: 0 0 0 1px var(--strong); }
 .glanceBar.t-baby { background: #5b9be6; } .glanceBar.t-house { background: #3fae86; } .glanceBar.t-work { background: #e0683a; }
 .glanceBar.t-me { background: #d4a017; } .glanceBar.t-meal { background: #6aa84f; } .glanceBar.t-etc { background: var(--dim); }
+
+/* 이유식 식단(통계 > 이유식 탭 맨 위): 오늘 메뉴는 크게, 새 재료는 주황 */
+#solidPlan { margin-bottom: 10px; gap: 6px; }
+#solidPlan .menu { font-size: 18px; line-height: 1.35; }
+#solidPlan .new { color: var(--accent); font-weight: 600; font-size: 13px; }
+#solidPlan .cook { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+#solidPlan .next { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+#solidPlan .nrow { display: flex; gap: 8px; align-items: baseline; }
+#solidPlan .nrow .hint { flex: 0 0 62px; }
+#solidPlan .nrow .new { margin-left: auto; white-space: nowrap; }
