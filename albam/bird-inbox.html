@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>알밤보드 입고 대기함 등록</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; color: #222; }
+  h1 { font-size: 1.3rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  .hint { font-weight: 400; color: #666; font-size: .9rem; }
+  input { width: 100%; box-sizing: border-box; padding: .5rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; }
+  button { margin-top: 1.5rem; padding: .7rem 1.4rem; font-size: 1rem; border: 0; border-radius: 6px; background: #8a5a2b; color: #fff; }
+  ul { padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>알밤보드 입고 대기함 등록</h1>
+<p>산 물건을 한 번에 한 건씩 등록하는 폼입니다. 등록한 것은 재고에 바로 더해지지 않고 대기함에 쌓였다가, 집에서 확인한 뒤 재고로 옮깁니다.</p>
+<ul>
+  <li>재고 목록에 있는 물건이나 같은 종류의 소모품(생필품·세탁·청소·식재료·아기용품)만 등록합니다.</li>
+  <li>가전·옷·책처럼 한 번 사고 마는 물건은 등록하지 않습니다.</li>
+  <li>수량은 재고 목록의 단위로 바꿔 적습니다. 예: 30롤 한 묶음은 수량 30, 단위 롤.</li>
+  <li>재고 목록 페이지의 '입고 대기함'에 이미 있는 것은 다시 등록하지 않습니다.</li>
+</ul>
+
+<form method="post" action="https://dkeiwryjvussejrevigh.supabase.co/functions/v1/albam-shop" accept-charset="utf-8">
+  <label for="k">열쇠 <span class="hint">재고 목록 페이지 주소에서 k= 뒤의 값</span></label>
+  <input id="k" name="k" type="text" required minlength="20" maxlength="100" autocomplete="off">
+
+  <label for="name">품목명 <span class="hint">재고 목록에 있는 이름이면 그 이름 그대로. 예: 화장지</span></label>
+  <input id="name" name="name" type="text" required maxlength="40">
+
+  <label for="bought_on">산 날짜 <span class="hint">YYYY-MM-DD. 비우면 오늘</span></label>
+  <input id="bought_on" name="bought_on" type="date">
+
+  <label for="qty">수량 <span class="hint">숫자만. 예: 30</span></label>
+  <input id="qty" name="qty" type="number" required min="0.01" max="5000" step="0.01">
+
+  <label for="unit">단위 <span class="hint">재고 목록의 단위. 예: 롤, 개, 알, kg, L</span></label>
+  <input id="unit" name="unit" type="text" maxlength="6">
+
+  <label for="price">낸 금액 <span class="hint">원 단위 숫자. 모르면 비움</span></label>
+  <input id="price" name="price" type="number" min="0" max="10000000" step="1">
+
+  <label for="store">가게 <span class="hint">예: 네이버 스마트스토어 가게 이름</span></label>
+  <input id="store" name="store" type="text" maxlength="40">
+
+  <label for="note">메모 <span class="hint">상품명 원문 등. 100자까지</span></label>
+  <input id="note" name="note" type="text" maxlength="100">
+
+  <button type="submit">대기함에 등록</button>
+</form>
+</body>
+</html>
