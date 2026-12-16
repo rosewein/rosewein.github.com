@@ -1,7 +1,6 @@
 // 통계 쪽: 수유·기저귀·잠은 날짜별 막대(7·30·90일), 성장은 성장곡선(기본 나이·교정 나이).
 //
 //   [수유] [이유식] [기저귀] [잠] [성장]            [7일] [30일] [90일]
-//   이유식 탭 맨 위에는 식단표(src/solid-plan.js)의 오늘 메뉴: "5일차 · 쌀죽 15 + 소고기 10, 애호박 5 · 새 재료 애호박"
 //   하루 평균 865ml · 4.2회                 ← 오늘은 아직 안 끝나서 평균에서 뺀다
 //   ▁▃▅▇▅▆▂  막대 = 하루 양, 오늘은 주황, 누르면 그날 기록으로
 //   한 번 양 206ml │ 한 번 11분 │ 수유 간격 낮 4시간 14분 …
@@ -16,7 +15,6 @@
 import { formatDuration } from '../src/time.js';
 import { curve, growthAt, daysSince, formatPercentile, DAYS_PER_MONTH } from '../src/growth.js';
 import { dayKey, addDays } from './records.js';
-import { solidPlanView, solidMenuText, solidDayLabel } from '../src/solid-plan.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -232,40 +230,6 @@ export function setupStats(ctx) {
     $('#statDays').hidden = !days;
     $('#statGrowth').hidden = metric !== 'growth';
     $('#statPattern').hidden = metric !== 'pattern';
-    renderSolidPlan();
-  }
-
-  /** 이유식 탭: 오늘 먹일 메뉴와 다음 며칠. 식단표가 끝났으면 숨긴다 */
-  function renderSolidPlan() {
-    const v = metric === 'solid' ? solidPlanView(today()) : null;
-    $('#solidPlan').hidden = !v;
-    if (!v) return;
-    const line = (cls, text) => el('div', cls, text);
-    const rows = [];
-    if (v.today) {
-      const t = v.today;
-      rows.push(line('hint', `오늘 메뉴 · ${t.n}일차 · 합계 ${t.total}ml`), line('val menu', solidMenuText(t)));
-      if (t.isNew) rows.push(line('new', `새 재료 ${t.isNew}`));
-      if (t.note) rows.push(line('hint', t.note));
-    } else if (v.startsIn != null && v.next[0]) {
-      rows.push(line('hint', '이유식 식단'), line('val menu', `${solidDayLabel(v.next[0].day)} 시작 · ${v.startsIn}일 남음`));
-    }
-    const cook = v.cook ?? (v.startsIn != null ? v.nextCook : null);
-    if (cook) {
-      rows.push(line('hint cook', `${v.cook ? '오늘 큐브 만드는 날' : `큐브 만드는 날 ${solidDayLabel(cook.day)}`} · ${cook.uses}분`), line('', cook.cubes.join(', ')));
-      if (cook.onDay) rows.push(line('hint', `먹는 날 준비: ${cook.onDay}`));
-    }
-    if (v.next.length) {
-      const list = el('div', 'next');
-      for (const x of v.next) {
-        const r = el('div', 'nrow');
-        r.append(el('span', 'hint', solidDayLabel(x.day)), el('span', '', solidMenuText(x)));
-        if (x.isNew) r.append(el('span', 'new', `새 ${x.isNew}`));
-        list.append(r);
-      }
-      rows.push(list);
-    }
-    $('#solidPlan').replaceChildren(...rows);
   }
 
   function renderPatternHead() {

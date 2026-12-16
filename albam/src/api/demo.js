@@ -334,10 +334,23 @@ class DemoServer {
       { id: 'demo-todo-2', title: '분유 주문', note: '압타밀 2통', due_date: addDays(today, -1), repeat: null, repeat_days: [], repeat_every: null, done_at: null },
       { id: 'demo-todo-3', title: '분리수거', note: null, due_date: firstDue({ repeat: 'weekly', repeat_days: [2, 5] }, addDays(today, 1)), repeat: 'weekly', repeat_days: [2, 5], repeat_every: null, done_at: null },
       { id: 'demo-todo-4', title: '카시트 알아보기', note: null, due_date: null, repeat: null, repeat_days: [], repeat_every: null, done_at: null },
-    ];
+      // 이어지는 할 일(supabase/043, ?demo&chain 일 때만): 아기 빨래를 끝내면 건조기/널기, 그다음 개기
+      { id: 'demo-todo-5', title: '아기 빨래', note: null, due_date: today, repeat: 'daily', repeat_days: [], repeat_every: null, done_at: null, category: 'house' },
+      { id: 'demo-todo-6', title: '건조기/널기', note: null, due_date: null, repeat: null, repeat_days: [], repeat_every: null, done_at: null, category: 'house', after_id: 'demo-todo-5', ready_at: null },
+      { id: 'demo-todo-7', title: '개기', note: null, due_date: null, repeat: null, repeat_days: [], repeat_every: null, done_at: null, category: 'house', after_id: 'demo-todo-6', ready_at: null },
+    ].filter((t) => !['demo-todo-5', 'demo-todo-6', 'demo-todo-7'].includes(t.id) || new URLSearchParams(location.search).has('chain'));
     const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     const count = (id) => (this.todoLog || []).filter((l) => l.id === id && dayOf(l.at) === today).length;
-    return { today, todos: this.todos.map((t) => ({ ...t, done_today: !!t.done_at && dayOf(t.done_at) === today, today_count: count(t.id) })) };
+    const title = (id) => this.todos.find((x) => x.id === id)?.title ?? null;
+    return { today, todos: this.todos.map((t) => ({ ...t, done_today: !!t.done_at && dayOf(t.done_at) === today, today_count: count(t.id),
+      after_id: t.after_id ?? null, after_title: t.after_id ? title(t.after_id) : null, ready_at: t.ready_at ?? null })) };
+  }
+
+  /** 끝낸 할 일 다음 단계의 차례를 연다(이미 차례면 그대로). 연 것의 id 들 */
+  readyNext(id, at) {
+    const opened = this.todos.filter((x) => x.after_id === id && !x.ready_at);
+    for (const x of opened) x.ready_at = at;
+    return opened.map((x) => x.id);
   }
 
   todoDay() {
@@ -359,6 +372,12 @@ class DemoServer {
       category: 'category' in p ? p.category || null : old?.category ?? null };
     if (!t.title) throw new Error('bad_todo');
     if (t.repeat === 'monthly' && !t.repeat_days.length) t.repeat_days = [Number((t.due_date || today).slice(8, 10))];
+    // 다음 단계(supabase/043): after_id 를 안 보내면 그대로, 빈 값이면 뺀다. 날짜·되풀이는 없다
+    t.after_id = 'after_id' in p ? p.after_id || null : old?.after_id ?? null;
+    if (t.after_id && (t.after_id === t.id || !this.todos.some((x) => x.id === t.after_id))) throw new Error('bad_todo');
+    for (let cur = t.after_id, i = 0; cur && i < 50; i += 1) { if (cur === t.id) throw new Error('bad_todo'); cur = this.todos.find((x) => x.id === cur)?.after_id; }
+    if (t.after_id) Object.assign(t, { repeat: null, repeat_days: [], repeat_every: null, due_date: null });
+    t.ready_at = t.after_id && t.after_id === old?.after_id ? old.ready_at : null;
     if (t.repeat && !t.due_date) t.due_date = firstDue(t, today);
     this.todos = [...this.todos.filter((x) => x.id !== t.id), t];
     return { status: 'saved', id: t.id, due_date: t.due_date };
@@ -374,14 +393,20 @@ class DemoServer {
       if (!log) return { status: 'not_done', id };
       this.todoLog = this.todoLog.filter((l) => l !== log);
       Object.assign(real, { due_date: log.prev_due, done_at: log.prev_done_at });
+      if (real.after_id) real.ready_at = log.prev_ready_at ?? null;
+      for (const x of this.todos) if ((log.readied || []).includes(x.id)) x.ready_at = null;
       return { status: 'undone', id, due_date: log.prev_due };
     }
-    if (t.repeat ? t.done_today && t.due_date > today : t.done_at) return { status: 'already', id };
+    if (!t.after_id && (t.repeat ? t.done_today && t.due_date > today : t.done_at)) return { status: 'already', id };
     const at = new Date().toISOString();
-    this.todoLog.push({ id, at, prev_due: t.due_date, prev_done_at: t.done_at });
+    const log = { id, at, prev_due: t.due_date, prev_done_at: t.done_at, prev_ready_at: real.ready_at ?? null };
+    this.todoLog.push(log);
     real.done_at = at;
+    if (real.after_id) real.ready_at = null;
     if (t.repeat) real.due_date = dueAfterDone(t, today);
-    return { status: 'done', id, due_date: real.due_date };
+    log.readied = this.readyNext(id, at);
+    const next = log.readied.map((x) => this.todos.find((y) => y.id === x).title);
+    return { status: 'done', id, due_date: real.due_date, next };
   }
 
   /** 끝낸 때 고치기(supabase/039 care_set_todo_done_at 과 같은 규칙: 미래는 안 되고, 되풀이는 같은 날 안에서) */
@@ -404,12 +429,19 @@ class DemoServer {
     const t = this.todoList().todos.find((x) => x.id === id);
     const real = this.todos.find((x) => x.id === id);
     if (!t) return { status: 'not_found', id };
+    if (t.after_id) {
+      const r = this.doneTodo(id, true);
+      return { ...r, count: this.todoList().todos.find((x) => x.id === id).today_count };
+    }
     if (!t.repeat) return { status: 'not_repeat', id };
     if (!(t.done_today && t.due_date > today)) return { status: 'not_done_today', id };
     const at = new Date().toISOString();
-    this.todoLog.push({ id, at, prev_due: t.due_date, prev_done_at: t.done_at });
+    const log = { id, at, prev_due: t.due_date, prev_done_at: t.done_at };
+    this.todoLog.push(log);
     real.done_at = at;
-    return { status: 'done', id, due_date: t.due_date, count: this.todoList().todos.find((x) => x.id === id).today_count };
+    log.readied = this.readyNext(id, at);
+    const next = log.readied.map((x) => this.todos.find((y) => y.id === x).title);
+    return { status: 'done', id, due_date: t.due_date, count: this.todoList().todos.find((x) => x.id === id).today_count, next };
   }
 
   // ── 재고 ──

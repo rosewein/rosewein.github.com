@@ -80,19 +80,23 @@ async function call(db: SupabaseClient, fn: string, args: Record<string, unknown
 
 type AddArgs = {
   title: string; due_date?: string; note?: string; repeat?: 'daily' | 'weekly' | 'every' | 'monthly';
-  repeat_days?: number[]; repeat_every?: number; force?: boolean;
+  repeat_days?: number[]; repeat_every?: number; force?: boolean; after_title?: string;
 };
 type UpdateArgs = {
   id: string; title?: string; due_date?: string | null; note?: string | null;
   repeat?: 'daily' | 'weekly' | 'every' | 'monthly' | null;
-  repeat_days?: number[]; repeat_every?: number; force?: boolean;
+  repeat_days?: number[]; repeat_every?: number; force?: boolean; after_title?: string | null;
 };
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 // 끝낸 때: 시간대가 붙은 ISO 시각만 받는다(예: 2026-12-12T15:00:00+09:00)
 const doneAt = z.string().datetime({ offset: true }).describe('끝낸 때(ISO, 시간대 포함. 예: 2026-12-12T15:00:00+09:00). 미래나 30일보다 옛날은 안 됨. 비우면 지금');
 const DONE_STATUS = '결과 status: done(완료, 반복이면 due_date 가 다음 기한), already(이미 끝낸 기록이 있음), ' +
-  'future_time(미래 시각이라 남기지 않음 — 사용자에게 때를 다시 묻는다), too_old(30일보다 옛날이라 남기지 않음), not_found.';
+  'future_time(미래 시각이라 남기지 않음 — 사용자에게 때를 다시 묻는다), too_old(30일보다 옛날이라 남기지 않음), not_found. ' +
+  'next 는 이번 완료로 차례가 온 다음 단계들의 제목이다(있으면 사용자에게 "다음 차례: …"라고 알려 준다).';
+// 이어지는 할 일(supabase/043): 앞 할 일을 끝내면 이 일의 차례가 온다
+const AFTER_STATUS = 'after_not_found(그 제목의 앞 할 일이 없음 — 사용자에게 다시 묻는다), after_ambiguous(그 제목의 할 일이 여럿 — 어느 것인지 묻는다)';
+const afterTitle = '앞 할 일의 제목. 그 일을 끝내면 이 일의 차례가 온다(예: 아기 빨래 → 건조기/널기). 주면 날짜·반복은 무시된다';
 
 function buildServer(db: SupabaseClient) {
   const server = new McpServer(
@@ -105,6 +109,8 @@ function buildServer(db: SupabaseClient) {
         '"이미 샀다", "젖병 설거지 완료"처럼 끝난 일을 말하면 albam_log_done 으로 남긴다(같은 이름의 열린 할 일이 있으면 그것을 완료하고, 없으면 끝낸 일로 새로 남긴다). 수량 등은 메모에 적는다. ' +
         '"아까 3시에 했어"처럼 끝낸 때를 말하면 done_at 에 한국 시간(+09:00)으로 넣는다. 미래 시각은 넣지 않는다. 때를 말하지 않으면 비워 둔다(지금). ' +
         '이름·날짜·메모·반복을 바꿔 달라고 하면 지우고 새로 넣지 말고 albam_update_todo 로 고친다. ' +
+        '"빨래 끝나면 건조기"처럼 어떤 일을 끝낸 뒤에 할 일은 after_title 로 앞 할 일에 잇는다. 그런 다음 단계는 앞 할 일을 끝내야 오늘 할 일에 뜨고, ' +
+        '완료 결과의 next 에 차례가 온 다음 단계가 나온다. ' +
         '집안 물건(화장지·세제·쌀·달걀처럼 사 두고 쓰는 것): "오늘 화장지 30롤을 코스트코에서 22490원에 샀어", "쌀 다 먹었어", "달걀 8알 먹었어", "물티슈 세어 보니 3팩이야"는 ' +
         '할 일이 아니라 albam_goods_record 로 남긴다. 먼저 albam_goods 로 있는 물건의 이름과 세는 말(unit)을 보고 그 이름·그 단위로 넣는다. ' +
         '묶음 상품은 낱개 수로 바꾼다(30롤 한 묶음 → qty 30, 750ml 4개 → 단위가 L 이면 3). 수량을 모르면 지어내지 말고 묻는다. ' +
@@ -114,7 +120,7 @@ function buildServer(db: SupabaseClient) {
 
   server.registerTool('albam_today', {
     title: '오늘 할 일과 일정',
-    description: '오늘(또는 며칠 뒤까지)의 알밤보드 할 일과 일정(병원·예방접종·가족 일정 등)을 본다. 날짜가 지난 할 일도 함께 나온다.',
+    description: '오늘(또는 며칠 뒤까지)의 알밤보드 할 일과 일정(병원·예방접종·가족 일정 등)을 본다. 날짜가 지난 할 일도 함께 나온다. 앞 할 일에 이어진 다음 단계는 차례가 온 것만 나온다.',
     inputSchema: { days: z.number().int().min(1).max(7).optional().describe('오늘부터 며칠까지 볼지. 기본 1(오늘만)') },
     annotations: { readOnlyHint: true },
   }, async ({ days }: { days?: number }) => call(db, 'care_agent_today', { p_days: days ?? 1 }));
@@ -137,7 +143,7 @@ function buildServer(db: SupabaseClient) {
     title: '할 일 넣기',
     description:
       '알밤보드에 할 일을 하나 넣는다. 결과 status: saved(넣음), duplicate(같은 제목의 열린 할 일이 이미 있음 — 사용자에게 확인한 뒤에만 force:true 로 다시 부른다), ' +
-      'past_date(지난 날짜라 넣지 않음 — 사용자에게 날짜를 다시 묻는다).',
+      'past_date(지난 날짜라 넣지 않음 — 사용자에게 날짜를 다시 묻는다), ' + AFTER_STATUS + '.',
     inputSchema: {
       title: z.string().min(1).max(60).describe('짧은 제목. 예: 분유 사기'),
       due_date: dateStr.optional().describe('할 날짜(YYYY-MM-DD, 한국 시간). 없으면 날짜 없는 할 일'),
@@ -146,10 +152,11 @@ function buildServer(db: SupabaseClient) {
       repeat_days: z.array(z.number().int().min(0).max(31)).optional().describe('weekly 면 요일(0=일~6=토), monthly 면 날짜 하나'),
       repeat_every: z.number().int().min(2).max(365).optional().describe('every 일 때 며칠마다'),
       force: z.boolean().optional().describe('duplicate 가 나온 뒤 사용자가 그래도 넣으라고 했을 때만 true'),
+      after_title: z.string().min(1).max(60).optional().describe(afterTitle),
     },
   }, async (args: AddArgs) => {
     const p: Record<string, unknown> = { title: args.title };
-    for (const k of ['due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force'] as const) {
+    for (const k of ['due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force', 'after_title'] as const) {
       if (args[k] !== undefined) p[k] = args[k];
     }
     return call(db, 'care_agent_add_todo', { p });
@@ -160,7 +167,8 @@ function buildServer(db: SupabaseClient) {
     description:
       'id 로 할 일의 제목·메모·날짜·반복을 고친다. 보낸 칸만 바뀌고 나머지는 그대로다. note·due_date·repeat 에 null 을 보내면 그 칸을 비운다. ' +
       '먼저 albam_find_todos 로 id 를 찾는다. 결과 status: updated(고침), not_found(그 id 의 할 일이 없음), ' +
-      'duplicate(다른 열린 할 일과 제목이 같음 — 사용자에게 확인한 뒤에만 force:true 로 다시 부른다), past_date(지난 날짜라 고치지 않음).',
+      'duplicate(다른 열린 할 일과 제목이 같음 — 사용자에게 확인한 뒤에만 force:true 로 다시 부른다), past_date(지난 날짜라 고치지 않음), ' +
+      AFTER_STATUS + ', after_loop(앞 할 일을 따라가면 다시 이 일이 나와 고리가 됨).',
     inputSchema: {
       id: z.string().uuid(),
       title: z.string().min(1).max(60).optional().describe('새 제목. 예: 앱솔루트 명작 2단계 구입'),
@@ -170,14 +178,15 @@ function buildServer(db: SupabaseClient) {
       repeat_days: z.array(z.number().int().min(0).max(31)).optional().describe('weekly 면 요일(0=일~6=토), monthly 면 날짜 하나'),
       repeat_every: z.number().int().min(2).max(365).optional().describe('every 일 때 며칠마다'),
       force: z.boolean().optional().describe('duplicate 가 나온 뒤 사용자가 그래도 고치라고 했을 때만 true'),
+      after_title: z.string().max(60).nullable().optional().describe(afterTitle + '. null 이면 앞 할 일에서 떼어 따로 하는 일로 만든다'),
     },
     annotations: { idempotentHint: true },
   }, async (args: UpdateArgs) => {
     const p: Record<string, unknown> = {};
-    for (const k of ['title', 'due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force'] as const) {
+    for (const k of ['title', 'due_date', 'note', 'repeat', 'repeat_days', 'repeat_every', 'force', 'after_title'] as const) {
       if (args[k] !== undefined) p[k] = args[k];
     }
-    if (Object.keys(p).filter((k) => k !== 'force').length === 0) return text('고칠 칸(제목·날짜·메모·반복)을 하나 이상 주세요.', true);
+    if (Object.keys(p).filter((k) => k !== 'force').length === 0) return text('고칠 칸(제목·날짜·메모·반복·앞 할 일)을 하나 이상 주세요.', true);
     return call(db, 'care_agent_update_todo', { p_id: args.id, p });
   });
 

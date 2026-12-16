@@ -6,6 +6,7 @@
 //   solidPlanFor('2026-12-25')
 //   → { n: 5, day: '2026-12-25', base: '쌀죽 15', toppings: ['소고기 10', '애호박 5'], isNew: '애호박', note: '', total: '30' }
 //   solidMenuText(plan)  → '쌀죽 15 + 소고기 10, 애호박 5'
+//   solidPieces(plan)    → [['쌀죽 15', ''], [' + ', ''], ['소고기 10', ''], [', ', ''], ['애호박 5', 'acc']]   새 재료가 든 칸만 'acc'
 //   solidCookFor('2026-12-26') → { day, uses: '12/26~1/1', cubes: [...], onDay: '…' }
 
 const START = '2026-12-21';
@@ -74,7 +75,21 @@ export const solidCookFor = (day) => COOK.find((x) => x.day === day) ?? null;
 export const solidMenuText = (plan) => (plan.toppings.length ? `${plan.base} + ${plan.toppings.join(', ')}` : plan.base);
 
 /**
- * 이유식 탭에 띄울 것(순수 함수): 오늘 식단, 그 뒤 며칠, 오늘이 만드는 날인지, 시작 전이면 며칠 남았는지.
+ * 한 줄로 띄울 때의 조각들(순수 함수): [글, 꾸밈 class]. 새 재료가 든 칸은 'acc'(주황)
+ * 새 재료 이름은 '감자·단호박'처럼 둘일 수 있고, '쌀'은 '쌀죽', '땅콩'은 '땅콩버터' 칸에 들어 있다
+ * @returns {[string, string][]}
+ */
+export function solidPieces(plan) {
+  const news = plan.isNew ? plan.isNew.split('·') : [];
+  const cls = (text) => (news.some((n) => text.includes(n)) ? 'acc' : '');
+  const out = [];
+  plan.base.split(' + ').forEach((t, i) => { if (i) out.push([' + ', '']); out.push([t, cls(t)]); });
+  plan.toppings.forEach((t, i) => { out.push([i ? ', ' : ' + ', '']); out.push([t, cls(t)]); });
+  return out;
+}
+
+/**
+ * 할 일·일정 쪽 이유식 칸에 띄울 것(순수 함수): 오늘 식단, 그 뒤 며칠, 오늘이 만드는 날인지, 시작 전이면 며칠 남았는지.
  * @param {string} today 'YYYY-MM-DD'
  * @param {number} [ahead] 오늘 뒤로 보여 줄 날수
  * @returns {{today: object|null, next: object[], cook: object|null, startsIn: number|null, nextCook: object|null}|null} 식단표가 다 끝났으면 null

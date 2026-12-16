@@ -6,6 +6,8 @@
 //     언제든            ○ 카시트 알아보기
 //     앞으로            ○ 분리수거 · 매주 화·금             D-3
 //     끝낸 것           ✓ 젖병 소독 · 육아 · 매일 · 오늘 2회 · 3시간 전   오후 7:02 완료  ← 끝낸 때(한국 시간). ✓ 를 누르면 되돌린다
+//   맨 위 구분 버튼 [전체][할 일][일정][이유식][재고]: 고른 묶음만 보인다(기기에 기억). 넓은 창 대시보드에서는 다 보인다
+//   이유식 칸: 식단표(src/solid-plan.js)의 오늘 메뉴·새 재료·큐브 만드는 날·다음 사흘. 식단표가 끝나면 칸도 버튼도 숨는다
 //   맨 위 '오늘 한눈에'는 m/glance.js. 할 일 창의 분류(육아·집안일·업무·개인·식사)는 다시 누르면 빠진다
 //   일정                                             [+ 일정 넣기]
 //     12월 22일 화 예방접종 · 헥사심 3차 …   D-38 ›
@@ -21,9 +23,10 @@
 
 import { SOURCE } from '../src/domain.js';
 import { describeAppointment } from '../src/ui/upcoming.js';
-import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel } from '../src/todos.js';
+import { buildTodo, repeatText, dueText, dateText, doneText, isDone, todayCountText, categoryLabel, splitNote, isStep, stepText, nextTitles, wouldLoop } from '../src/todos.js';
 import { setupGlance } from './glance.js';
 import { dayKey } from './records.js';
+import { solidPlanView, solidMenuText, solidDayLabel } from '../src/solid-plan.js';
 import { toLocalInput } from './entry.js';
 
 const $ = (s) => document.querySelector(s);
@@ -43,7 +46,7 @@ export function whenLine(date, left) {
 const DELETE_CONFIRM_MS = 3000;
 const DEFAULT_EVERY = 3;
 const SYNC_EVERY_MS = 600000;
-const GROUPS = [['now', '오늘 · 밀린 것'], ['anytime', '언제든'], ['later', '앞으로'], ['done', '끝낸 것']];
+const GROUPS = [['now', '오늘 · 밀린 것'], ['anytime', '언제든'], ['later', '앞으로'], ['waiting', '앞 할 일을 기다리는 것'], ['done', '끝낸 것']];
 /** 날짜 칸의 이름: 한 번짜리는 기한, 되풀이는 다음에 할 날 */
 /** 끝낸 때를 못 바꾼 까닭(supabase/039 care_set_todo_done_at 의 상태) */
 const DONE_AT_ERROR = { future_time: '끝낸 때는 지금보다 뒤일 수 없어요', too_old: '30일보다 옛날로는 못 바꿔요', other_day: '되풀이 할 일은 같은 날 안에서만 바꿀 수 있어요',
@@ -136,17 +139,22 @@ export function syncedText(at, now) {
   return min < 1 ? '방금 가져옴' : min < 60 ? `${min}분 전에 가져옴` : min < 1440 ? `${Math.floor(min / 60)}시간 전에 가져옴` : `${Math.floor(min / 1440)}일 전에 가져옴`;
 }
 
-/** 할 일 한 줄의 작은 글: "집안일 · 매주 화·금 · 오늘 1회 · 2시간 전 · 압타밀 2통"(now 가 있으면 오늘 횟수도, 순수 함수) */
-export const todoSub = (t, now) => [categoryLabel(t.category), repeatText(t), now ? todayCountText(t, now) : '', t.note].filter(Boolean).join(' · ');
+/** 할 일 한 줄의 작은 글: "집안일 · 매주 화·금 · 오늘 1회 · 2시간 전 · 압타밀 2통"(now 가 있으면 오늘 횟수도, 순수 함수). 메모 속 주소는 빼고 버튼으로 보인다(splitNote) */
+export const todoSub = (t, now, next = []) => [categoryLabel(t.category), repeatText(t), stepText(t), now ? todayCountText(t, now) : '',
+  next.length ? `끝내면 → ${next.join(', ')}` : '', splitNote(t.note).text].filter(Boolean).join(' · ');
+
+/** 끝냈을 때 알림에 붙는 다음 차례: " · 다음 차례: 건조기/널기"(순수 함수) */
+export const nextNotice = (r) => (r?.next?.length ? ` · 다음 차례: ${r.next.join(', ')}` : '');
 
 /**
  * 할 일 한 줄(입력 쪽의 '오늘 할 일'도 같은 줄을 쓴다)
  * @param {import('../src/todos.js').Todo} t
  * @param {string} today
  * @param {{onCheck: (t: object) => void, onOpen?: (t: object) => void, onAgain?: (t: object) => void}} on
- *   onAgain 이 있으면 오늘 끝낸 되풀이 할 일에 '한 번 더' 버튼(젖병 소독처럼 하루 여러 번 하는 일, supabase/037)
+ *   onAgain 이 있으면 오늘 끝낸 되풀이 할 일·다음 단계에 '한 번 더' 버튼(젖병 소독처럼 하루 여러 번 하는 일, supabase/037·043)
+ *   next 는 이 할 일을 끝내면 차례가 오는 다음 단계들의 제목(supabase/043)
  */
-export function todoRow(t, today, { onCheck, onOpen, onAgain, now }) {
+export function todoRow(t, today, { onCheck, onOpen, onAgain, now, next = [] }) {
   const done = isDone(t, today);
   const left = done ? doneText(t.done_at, today) : dueText(t, today);
   const row = el('div', `todo${done ? ' done' : ''}${!done && t.due_date && t.due_date < today ? ' over' : ''}`);
@@ -156,17 +164,26 @@ export function todoRow(t, today, { onCheck, onOpen, onAgain, now }) {
   check.addEventListener('click', () => onCheck(t));
   const body = el(onOpen ? 'button' : 'div', 'body');
   body.append(el('span', 'name', t.title));
-  const sub = todoSub(t, now);
+  const sub = todoSub(t, now, next);
   if (sub) body.append(el('span', 'hint', sub));
   if (onOpen) { body.setAttribute('aria-label', `${t.title} 고치기`); body.addEventListener('click', () => onOpen(t)); }
   row.append(check, body);
-  if (done && t.repeat && onAgain) {
+  // 메모에 넣은 주소는 버튼으로: [네이버](새 창). 줄(.body)이 버튼이라 그 안이 아니라 옆에 둔다
+  for (const { url, label } of splitNote(t.note).links) {
+    const link = el('a', 'link', label);
+    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', `${t.title} ${label}에서 보기`);
+    row.append(link);
+  }
+  if (done && (t.repeat || isStep(t)) && onAgain) {
     const again = el('button', 'again', '+1');
     again.setAttribute('aria-label', `${t.title} 한 번 더`);
     again.title = '한 번 더';
     again.addEventListener('click', () => onAgain(t));
     row.append(again);
   }
+  // 차례가 온 다음 단계는 '차례'
+  if (!done && isStep(t) && t.ready_at) row.append(el('span', 'left', '차례'));
   // 앞으로 올 것은 남은 날과 날짜를 같이: "D-3 · 12월 15일 화"
   if (left) row.append(el('span', 'left', t.due_date > today && onOpen ? `${left} · ${dateText(t.due_date)}` : left));
   return row;
@@ -187,17 +204,19 @@ export function setupPlan(ctx) {
   let repeat = '';
   let days = [];
   let category = '';
+  let afterId = '';
   let doneAtWas = '';
   const glance = setupGlance(ctx);
 
   function renderTodos() {
     const today = ctx.todos.today();
     const groups = ctx.todos.groups();
+    const next = nextTitles(ctx.todos.list());
     const nodes = [];
     for (const [key, label] of GROUPS) {
       if (!groups[key].length) continue;
       nodes.push(el('div', 'todoGroup', key === 'now' || key === 'done' ? `${label} ${groups[key].length}` : label));
-      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo, onAgain: againTodo, now: ctx.now() })));
+      nodes.push(...groups[key].map((t) => todoRow(t, today, { onCheck: toggleTodo, onOpen: openTodo, onAgain: againTodo, now: ctx.now(), next: next.get(t.id) })));
     }
     $('#todoList').replaceChildren(...nodes);
     $('#todoEmpty').hidden = nodes.length > 0;
@@ -221,7 +240,7 @@ export function setupPlan(ctx) {
     if (r.status === 'not_found') { ctx.notify('그 할 일을 못 찾았어요', 'warn'); return; }
     if (r.status === 'already') { ctx.notify(`이미 끝냈어요 · ${t.title}`); return; }
     const next = t.repeat && r.due_date ? ` · 다음 ${dateText(r.due_date)}` : '';
-    ctx.notifyUndo(`끝냈어요 · ${t.title}${next}`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
+    ctx.notifyUndo(`끝냈어요 · ${t.title}${next}${nextNotice(r)}`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
   }
 
   /** 오늘 이미 끝낸 되풀이 할 일을 한 번 더(횟수만 올라가고 다음 날짜는 그대로). [취소]는 마지막 한 번을 되돌린다 */
@@ -230,7 +249,7 @@ export function setupPlan(ctx) {
     try { r = await ctx.api.againTodo(t.id); } catch (e) { fail('한 번 더 끝냄 표시를'); return; }
     await loadTodos();
     if (r.status !== 'done') { ctx.notify(r.status === 'not_found' ? '그 할 일을 못 찾았어요' : '오늘 끝낸 되풀이 할 일만 한 번 더 할 수 있어요', 'warn'); return; }
-    ctx.notifyUndo(`한 번 더 끝냈어요 · ${t.title} · 오늘 ${r.count}회`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
+    ctx.notifyUndo(`한 번 더 끝냈어요 · ${t.title} · 오늘 ${r.count}회${nextNotice(r)}`, async () => { await ctx.api.doneTodo(t.id, false); await loadTodos(); });
   }
 
   function renderTodoForm() {
@@ -245,7 +264,12 @@ export function setupPlan(ctx) {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    $('#todoEveryField').hidden = repeat !== 'every';
+    // 앞 할 일을 고르면 날짜·되풀이 없이 그 일을 따른다(supabase/043)
+    afterId = $('#todoAfter').value;
+    $('#todoRepeatField').hidden = !!afterId;
+    $('#todoDateField').hidden = !!afterId;
+    $('#todoDays').hidden = repeat !== 'weekly' || !!afterId;
+    $('#todoEveryField').hidden = repeat !== 'every' || !!afterId;
     $('#todoDateLabel').textContent = DATE_LABEL[repeat];
     const armed = Date.now() < todoDeleteUntil;
     $('#todoDelete').hidden = !editingTodo;
@@ -263,6 +287,13 @@ export function setupPlan(ctx) {
     $('#todoDate').value = t?.due_date ?? '';
     $('#todoEvery').value = t?.repeat_every ?? DEFAULT_EVERY;
     $('#todoNote').value = t?.note ?? '';
+    // 앞 할 일 후보: 지금 있는 할 일 가운데 자기 자신과 고리가 되는 것을 뺀 것
+    const options = ctx.todos.list().filter((x) => x.id !== t?.id && !wouldLoop(ctx.todos.list(), t?.id, x.id))
+      .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    const none = el('option', '', '없음(따로 하는 일)');
+    none.value = '';
+    $('#todoAfter').replaceChildren(none, ...options.map((x) => { const o = el('option', '', x.title); o.value = x.id; return o; }));
+    $('#todoAfter').value = t?.after_id && options.some((x) => x.id === t.after_id) ? t.after_id : '';
     $('#todoMsg').textContent = '';
     // 끝낸 할 일이면 끝낸 때도 고칠 수 있다(되풀이는 같은 날 안에서)
     const done = !!t && isDone(t, ctx.todos.today()) && !!t.done_at;
@@ -278,6 +309,7 @@ export function setupPlan(ctx) {
   }
 
   $('#todoAdd').addEventListener('click', () => openTodo(null));
+  $('#todoAfter').addEventListener('change', () => { $('#todoMsg').textContent = ''; renderTodoForm(); });
   $('#todoClose').addEventListener('click', () => todoDialog.close());
   for (const b of document.querySelectorAll('#todoRepeat [data-repeat]')) {
     b.addEventListener('click', () => { repeat = b.dataset.repeat; $('#todoMsg').textContent = ''; renderTodoForm(); });
@@ -295,10 +327,10 @@ export function setupPlan(ctx) {
   $('#todoForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const { p, error } = buildTodo({ id: editingTodo?.id, title: $('#todoName').value, note: $('#todoNote').value, repeat,
-      due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category });
+      due_date: $('#todoDate').value, repeat_days: days, repeat_every: $('#todoEvery').value, category, after_id: afterId });
     if (error) { $('#todoMsg').textContent = error; return; }
     // 끝낸 때를 바꿨으면 그것도. 못 읽는 값이면 저장 전에 알린다
-    if ($('#todoDate').validity.badInput) { $('#todoMsg').textContent = '날짜를 끝까지 넣어 주세요(연·월·일). 없으면 비워 두세요'; return; }
+    if (!afterId && $('#todoDate').validity.badInput) { $('#todoMsg').textContent = '날짜를 끝까지 넣어 주세요(연·월·일). 없으면 비워 두세요'; return; }
     const read = $('#todoDoneField').hidden ? { at: null } : readDoneAt({ date: $('#todoDoneDate').value, time: $('#todoDoneTime').value,
       bad: $('#todoDoneDate').validity.badInput || $('#todoDoneTime').validity.badInput, today: dayKey(ctx.now()), was: editingTodo ? doneAtWas : '' });
     if (read.error) { $('#todoMsg').textContent = read.error; return; }
@@ -533,8 +565,63 @@ export function setupPlan(ctx) {
     await afterChange();
   });
 
+  // ── 구분 버튼과 이유식 칸 ──
+  const SHOW_KEY = 'albam.m.planShow';
+  let show = 'all';
+  try { show = localStorage.getItem(SHOW_KEY) || 'all'; } catch (e) { /* 없어도 됨 */ }
+
+  /** 이유식 칸: 오늘 먹일 메뉴와 다음 며칠. 식단표가 끝났으면 칸과 버튼을 숨긴다 */
+  function renderSolid() {
+    const v = solidPlanView(dayKey(ctx.now()));
+    $('#solidSec').hidden = !v;
+    $('#planSeg [data-show="solid"]').hidden = !v;
+    $('#planSeg').classList.toggle('four', !v);
+    $('#planSeg').classList.toggle('five', !!v);
+    if (!v) { if (show === 'solid') show = 'all'; return; }
+    const line = (cls, text) => el('div', cls, text);
+    const rows = [];
+    if (v.today) {
+      const t = v.today;
+      $('#solidHead').textContent = `${t.n}일차 · 합계 ${t.total}ml`;
+      rows.push(line('hint', '오늘 메뉴'), line('val menu', solidMenuText(t)));
+      if (t.isNew) rows.push(line('new', `새 재료 ${t.isNew}`));
+      if (t.note) rows.push(line('hint', t.note));
+    } else if (v.startsIn != null && v.next[0]) {
+      $('#solidHead').textContent = '';
+      rows.push(line('hint', '이유식 식단'), line('val menu', `${solidDayLabel(v.next[0].day)} 시작 · ${v.startsIn}일 남음`));
+    }
+    const cook = v.cook ?? (v.startsIn != null ? v.nextCook : null);
+    if (cook) {
+      rows.push(line('hint cook', `${v.cook ? '오늘 큐브 만드는 날' : `큐브 만드는 날 ${solidDayLabel(cook.day)}`} · ${cook.uses}분`), line('', cook.cubes.join(', ')));
+      if (cook.onDay) rows.push(line('hint', `먹는 날 준비: ${cook.onDay}`));
+    }
+    if (v.next.length) {
+      const list = el('div', 'next');
+      for (const x of v.next) {
+        const r = el('div', 'nrow');
+        r.append(el('span', 'hint', solidDayLabel(x.day)), el('span', '', solidMenuText(x)));
+        if (x.isNew) r.append(el('span', 'new', `새 ${x.isNew}`));
+        list.append(r);
+      }
+      rows.push(list);
+    }
+    $('#solidPlan').replaceChildren(...rows);
+  }
+
+  function renderShow() {
+    $('#viewPlan').dataset.show = show;
+    for (const b of document.querySelectorAll('#planSeg [data-show]')) b.classList.toggle('on', b.dataset.show === show);
+  }
+  for (const b of document.querySelectorAll('#planSeg [data-show]')) {
+    b.addEventListener('click', () => {
+      show = b.dataset.show;
+      try { localStorage.setItem(SHOW_KEY, show); } catch (e) { /* 다음에 다시 고르면 됨 */ }
+      renderShow();
+    });
+  }
+
   return {
-    show() { renderTodos(); renderAppointments(); renderCalendars(); loadTodos(); loadAppointments(); loadCalendars().then(() => syncCalendars()); },
+    show() { renderSolid(); renderShow(); renderTodos(); renderAppointments(); renderCalendars(); loadTodos(); loadAppointments(); loadCalendars().then(() => syncCalendars()); },
     /** 앱을 열 때·돌아올 때: 연결한 캘린더가 있으면 새 일정을 가져오게 한다 */
     async syncCalendars() { if (!calendars.length) await loadCalendars(); await syncCalendars(); },
     /** 입력 쪽의 '오늘 할 일'에서도 같은 끝냄·되돌리기를 쓴다 */

@@ -22,6 +22,9 @@ import { KIND } from '../src/domain.js';
 import { formatClock, formatDuration } from '../src/time.js';
 import { drawTracks, isNightSleep } from './glance.js';
 import { describeRow, recRow, dayKey, addDays } from './records.js';
+import { splitNote } from '../src/todos.js';
+/** 끝낸 일의 메모(주소는 뺀다): ' · 3통' */
+const noteText = (note) => { const text = splitNote(note).text; return text ? ` · ${text}` : ''; };
 
 const $ = (s) => document.querySelector(s);
 const SKIP = new Set(['temperature', 'weight', 'height', 'memo']);
@@ -56,7 +59,7 @@ export function buildLanes({ events = [], done = [], from, to, now }) {
   for (const d of done) {
     const at = new Date(d.at);
     if (at < from || at >= to) continue;
-    lanes.did.push({ start: at, end: null, text: `${formatClock(at)} ${d.title}${d.note ? ` · ${d.note}` : ''}`, tone: d.category || 'etc' });
+    lanes.did.push({ start: at, end: null, text: `${formatClock(at)} ${d.title}${noteText(d.note)}`, tone: d.category || 'etc' });
   }
   return [['sleep', '잠'], ['feed', '수유'], ['diaper', '기저귀'], ['did', '한 일']]
     .map(([key, label]) => ({ key, label, items: lanes[key].sort((a, b) => a.start - b.start) }));

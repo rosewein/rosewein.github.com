@@ -95,7 +95,7 @@ albam/
 │  ├─ formula.js           브레짜 물 양 ↔ 완성량 (순수 함수)
 │  ├─ vaccines.js          표준예방접종일정표: 생일로 시기를 세고 맞은 기록·예약과 맞춰 본다 (순수 함수)
 │  ├─ checkups.js          영유아 건강검진 시기: 생일로 검진 기간을 세고 받은 기록·예약과 맞춰 본다 (순수 함수)
-│  ├─ solid-plan.js        이유식 식단표(12/21~1/19): 날짜별 메뉴·새 재료, 큐브 만드는 날. 통계 > 이유식 탭에 오늘 메뉴로 띄운다 (순수 함수)
+│  ├─ solid-plan.js        이유식 식단표(12/21~1/19): 날짜별 메뉴·새 재료, 큐브 만드는 날. 폰 할 일·일정 쪽 이유식 칸과 거실 대시보드 나이 줄에 띄운다 (순수 함수)
 │  ├─ todos.js             할 일: 다음 날짜 nextDue()·글 repeatText()·dueText()·묶기 groupTodos()·칸 → 저장 buildTodo()(순수 함수), 받은 목록 createTodoStore()
 │  ├─ stock.js             재고(기저귀·분유): 합계·며칠분·주문할 날 summarize()·글 summaryText()·칸 → 저장 buildStockItem()(순수 함수), 받은 재고 createStockStore()
 │  ├─ goods.js             집안 물건 재고: 들고 남 따라가기 walkGoods()·글 goodsHint()·logLine()·칸 → 저장 buildGoods()·buildGoodsMove()(순수 함수), 받은 것 createGoodsStore()
@@ -179,7 +179,8 @@ albam/
 │  ├─ 031_stock.sql         재고(기저귀 단계별·분유) care_stock_items · care_stock_moves · care_stock() · care_set_stock_item() · care_stock_move() · care_stock_arrive() · care_use_stock_item() · care_cancel_stock_item() · care_set_stock_days()
 │  ├─ 041_goods.sql         집안 물건 재고 care_goods · care_goods_moves · care__goods() · care_goods() · care_goods_log() · care_set_goods() · care_goods_move() · care_cancel_goods_move() · care_cancel_goods()
 │  ├─ 042_agent_goods.sql   Claude 커넥터로 집안 물건 care_agent_goods() · care_agent_goods_record() · care_agent_goods_undo()
-│  ├─ 043_agent_goods_category.sql  Claude 커넥터로 넣을 때 분류(category → care_goods.place)도 받기
+│  ├─ 043_todo_chain.sql    이어지는 할 일: care_todos.after_id(앞 할 일)·ready_at(차례). 앞 할 일을 끝내면 다음 단계의 차례가 온다
+│  ├─ 044_agent_goods_category.sql  Claude 커넥터로 넣을 때 분류(category → care_goods.place)도 받기
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)
@@ -392,10 +393,11 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - `care_goods_log(id)` 는 최근 것부터 60건, 줄마다 그 뒤 남은 수(`left`). 잘못 넣은 줄은 `care_cancel_goods_move(id)`(취소 표시), `false` 로 되살린다.
 - 폰 화면은 할 일·일정 쪽의 재고 아래(`m/goods.js`). 줄의 [−1] 은 오늘 하나 썼어요. 미리 보기는 `src/goods.js` 의 `walkGoods` 로 같은 셈을 한다. "살 것" 모아 보기는 아직 없다.
 - Claude 커넥터(042, `albam-mcp` 의 `albam_goods` · `albam_goods_record` · `albam_goods_undo`): "오늘 화장지 30롤을 코스트코에서 샀어"를 말로 넣는다. `care_agent_goods_record(p)` 가 이름으로 물건을 찾고(띄어쓰기 무시, 일부만 말해도 됨) 없으면 산 것·센 것일 때 새로 만든다. 여럿이 걸리면 `ambiguous` 로 후보를 돌려준다.
-- 분류: `care_goods.place` 칸에 둔다(아기용 · 식재료 · 생필품 · 세탁·청소 가운데 고르거나 직접 쓴다, `src/goods.js` 의 `PLACES`). 화면은 이 순서로 묶어 보여 주고, 직접 쓴 분류와 분류 없는 것이 뒤에 온다. Claude 커넥터는 `category` 로 받는다(043).
+- 분류: `care_goods.place` 칸에 둔다(아기용 · 식재료 · 생필품 · 세탁·청소 가운데 고르거나 직접 쓴다, `src/goods.js` 의 `PLACES`). 화면은 이 순서로 묶어 보여 주고, 직접 쓴 분류와 분류 없는 것이 뒤에 온다. Claude 커넥터는 `category` 로 받는다(044).
 
 **할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
 - `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).
+- 메모(`note`)에 넣은 주소는 화면에 글로 보이지 않고 줄 오른쪽의 버튼([네이버]·[쿠팡]…, 새 창)이 된다(`src/todos.js splitNote`). 표에는 메모 그대로 둔다.
 - `care_set_todo(p jsonb)`: 넣기·고치기(같은 id 면 고치기). 되풀이인데 `due_date` 가 없으면 오늘부터 처음 돌아오는 날(매일·며칠마다는 오늘). 매달은 `repeat_days` 가 없으면 날짜의 일. 형식이 틀리면 `bad_todo`(22023).
 - `care_done_todo(p_id, p_done default true)`: 끝냄 → `{"status": "done", "due_date": 다음 날짜}`. 한 번짜리를 또 끝내거나 되풀이를 같은 날 또 끝내면 `already`(두 기기에서 같이 눌러도 두 번 넘어가지 않는다). `p_done = false` 는 마지막으로 끝낸 것 하나를 되돌린다(`undone` / `not_done`).
 - `care_cancel_todo(p_id)`: 지우기(취소 표시만).
@@ -715,7 +717,7 @@ flowchart TD
     - 기록의 글(백신 이름)에서 낱말로 알아본다. 혼합백신은 여러 줄에 같이 센다: 헥사심(6가) = DTaP·폴리오·Hib·B형간염, 펜탁심(5가) = DTaP·폴리오·Hib, 테트락심(4가) = DTaP·폴리오. 그래서 6가로 맞으면 B형간염 2·3차는 2·4개월 접종으로 채워진다(표의 1개월·6개월 칸과 날짜가 다르다).
     - 로타바이러스(로타텍 3회 / 로타릭스 2회)와 일본뇌염(불활성화 5회 / 생백신 2회)은 기록이 있는 쪽 줄만 보인다. HPV 는 표대로 여아만. 인플루엔자는 횟수가 없어 따로 한 줄(6개월부터 매년, 첫해 2회). 표에 없는 접종(RSV 항체 주사 등)은 맨 아래에 모은다.
     - 처음엔 지난 것과 곧 올 시기 둘까지만 보이고 [전체 일정 보기]로 12세까지. 표가 바뀌면 `SCHEDULE`만 고친다. 접종 여부를 판단하는 도구가 아니라 남은 것을 보는 메모다.
-  - **이유식 식단**(`src/solid-plan.js`): 「세훈이 초기 이유식 한 달 식단」 문서의 30일 식단표와 주별 큐브 계획을 옮긴 고정 값이다(서버 표 없음). 폰은 통계 > 이유식 탭 맨 위에 오늘 메뉴·새 재료·큐브 만드는 날·다음 사흘을, 거실 화면은 이유식 탭 아랫줄에 오늘 메뉴를 띄운다. 식단표 밖의 날에는 예전처럼 평균만 보인다. 식단이 바뀌거나 둘째 달이 정해지면 `PLAN`·`COOK`만 고친다.
+  - **이유식 식단**(`src/solid-plan.js`): 「세훈이 초기 이유식 한 달 식단」 문서의 30일 식단표와 주별 큐브 계획을 옮긴 고정 값이다(서버 표 없음). 폰은 할 일·일정 쪽의 이유식 칸에 오늘 메뉴·새 재료·큐브 만드는 날·다음 사흘을 띄운다. 할 일·일정 쪽 맨 위 구분 버튼([전체][할 일][일정][이유식][재고], `#viewPlan[data-show]`, 기기에 기억)으로 묶음을 골라 보고, 넓은 창 대시보드에서는 버튼 없이 일정 칸 맨 위에 보인다. 거실 화면은 대시보드 나이 줄에 나이(또는 다가온 일정)와 오늘 메뉴를 8초씩 번갈아 띄운다(새 재료가 든 칸은 주황). 통계 > 이유식 탭은 먹은 횟수·양만 본다. 식단표 밖의 날에는 칸·버튼·메뉴 줄이 모두 없다. 식단이 바뀌거나 둘째 달이 정해지면 `PLAN`·`COOK`만 고친다.
   - **영유아 건강검진**(020, `src/checkups.js`): 건강검진 8차(1차 생후 14~35일, 2차 4~6개월, 3차 9~12개월, 4차 18~24개월, 5차 30~36개월, 6차 42~48개월, 7차 54~60개월, 8차 66~71개월)와 구강검진 4차(18~29, 30~41, 42~53, 54~65개월)의 기간을 생일로 세어 보여 준다. **이 기간은 기억에 기대 넣은 것이라 국민건강보험공단 안내문으로 확인해야 한다.** 다르면 `CHECKUPS`만 고친다.
     - 받은 검진은 기록 종류 `checkup`(영유아검진, 한 시각 + 글). 글에 "2차"처럼 차수가 있으면 그 차수, 없으면 앞 차수부터 채운다. '구강'·'치과'가 있으면 구강검진.
     - 지금 받을 때·시기 지남·예약인 줄에는 [받았어요]: 영유아검진 넣기 창이 차수가 채워진 채로 열린다(날짜는 창에서 고친다).

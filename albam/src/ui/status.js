@@ -9,6 +9,7 @@
 import { $, el } from './dom.js';
 import { feedingNow, setRecordTypes, sleepingNow } from '../domain.js';
 import { agoParts, formatClock, formatClockOn, formatToday } from '../time.js';
+import { solidPlanFor, solidPieces } from '../solid-plan.js';
 
 /** 스프라이트 시트(sprites/albam.png)의 줄 순서. sprites.json 과 같다 */
 const MOOD_ROW = { normal: 0, hungry: 1, sleep: 2, happy: 3 };
@@ -19,6 +20,9 @@ const SPRITE_PX = 96;
  * 나이 줄 조각(순수 함수): [[글, 값인가]]. 교정 나이가 없으면(예정일 전) 실제 나이만
  * @param {{day: number, months: number, days: number, corrected_months?: number|null, corrected_days?: number|null}} a
  */
+/** 대시보드 나이 줄: 나이(또는 일정)와 오늘 이유식 메뉴를 이만큼씩 번갈아 띄운다 */
+const SOLID_TURN_MS = 8000;
+
 export function ageParts(a) {
   const parts = [[`D+${a.day}`, true], [' · ', false], [`${a.months}개월 ${a.days}일`, true]];
   if (a.corrected_months != null) parts.push([' · 교정 ', false], [`${a.corrected_months}개월 ${a.corrected_days}일`, true]);
@@ -163,11 +167,19 @@ export function createStatusView(ctx) {
   /** 오른쪽 위 구석 아랫줄: D+142 · 4개월 20일 · 교정 3개월 28일(시계 쪽과 같은 ageParts). 윗줄 지금 시각은 tick */
   function renderAge(age) {
     const box = $('#ageLine');
+    const now = ctx.now();
     // 일정이 이틀 안으로 다가오면 나이 대신 그 일정: 예방접종 내일 · 헥사심 3차 외 3
-    const appt = ctx.upcoming?.next(ctx.now()) ?? null;
-    const key = JSON.stringify([age ?? null, appt]);
+    const appt = ctx.upcoming?.next(now) ?? null;
+    // 이유식 식단표(src/solid-plan.js)에 오늘이 있으면 나이(또는 일정)와 번갈아 오늘 메뉴: 이유식 쌀죽 15 + 소고기 10, 애호박 5(새 재료는 주황)
+    const plan = solidPlanFor(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+    const menu = !!plan && Math.floor(now.getTime() / SOLID_TURN_MS) % 2 === 1;
+    const key = JSON.stringify([age ?? null, appt, menu ? plan.day : null]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
+    if (menu) {
+      box.replaceChildren('이유식 ', ...solidPieces(plan).map(([text, cls]) => el('span', { className: cls || 'val' }, text)));
+      return;
+    }
     if (appt) {
       box.replaceChildren(el('span', { className: 'val' }, `${appt.title} `), el('span', { className: 'acc' }, appt.left), appt.items ? ` · ${appt.items}` : '');
       return;
@@ -195,6 +207,7 @@ export function createStatusView(ctx) {
   function tick() {
     const now = ctx.now();
     const s = state.summary;
+    renderAge(s?.age);   // 이유식 메뉴와 번갈아 띄우느라 여기서도 부른다(바뀔 때만 다시 그린다)
     const feed = s?.last_feed;
     const diaper = s?.last_diaper;
     const sleep = s?.last_sleep;

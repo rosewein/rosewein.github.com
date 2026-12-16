@@ -211,7 +211,9 @@ body.light { --corrected: #3f5fae; }
   flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; display: flex; flex-direction: column; justify-content: center; text-align: left;
   background: none; border: 0; color: var(--text); font: inherit;
 }
-.todo .name { overflow-wrap: anywhere; }
+.todo .name, .todo .hint { overflow-wrap: anywhere; }
+.todo .link { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line-hi); border-radius: 16px; color: var(--text); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.todo .link:active { background: var(--btn-press); }
 .todo .left { flex: none; font-size: 13px; color: var(--dim); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .todo.over .left { color: var(--warn); font-weight: 600; }
 .todo.done .name { color: var(--dim); text-decoration: line-through; }
@@ -323,6 +325,10 @@ dialog p { margin: 12px 0; }
   /* 아이폰 사파리의 날짜·시간 칸은 제 모양(폭이 내용만큼, 글이 가운데)을 고집해 창 밖으로 넘친다 → 기본 모양을 끄고 다른 칸과 맞춘다 */
   display: block; -webkit-appearance: none; appearance: none; margin: 0; line-height: 46px;
 }
+.field select {
+  height: 48px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-hi);
+  background: var(--panel); color: var(--strong); font: inherit; font-size: 16px; min-width: 0; width: 100%; max-width: 100%;
+}
 .field input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 0; }
 .field input[type="number"], #entryValue { line-height: normal; }
 #entryValue { font-size: 22px; padding: 0 4px; }
@@ -422,8 +428,17 @@ body.dash #dashRecent .rec { grid-template-columns: 96px 1fr 12px; }
 .glanceBar.t-baby { background: #5b9be6; } .glanceBar.t-house { background: #3fae86; } .glanceBar.t-work { background: #e0683a; }
 .glanceBar.t-me { background: #d4a017; } .glanceBar.t-meal { background: #6aa84f; } .glanceBar.t-etc { background: var(--dim); }
 
-/* 이유식 식단(통계 > 이유식 탭 맨 위): 오늘 메뉴는 크게, 새 재료는 주황 */
-#solidPlan { margin-bottom: 10px; gap: 6px; }
+/* 할 일·일정 쪽 구분 버튼: 고른 묶음만(#viewPlan[data-show]). 넓은 창 대시보드(body.dash)에서는 버튼을 숨기고 다 보인다 */
+#planSeg { margin-bottom: 14px; }
+body.dash #planSeg { display: none; }
+body:not(.dash) #viewPlan[data-show="todo"] > :not(#planSeg, #glanceSec, #todoSec),
+body:not(.dash) #viewPlan[data-show="appt"] > :not(#planSeg, #apptCol),
+body:not(.dash) #viewPlan[data-show="solid"] > :not(#planSeg, #apptCol),
+body:not(.dash) #viewPlan[data-show="stock"] > :not(#planSeg, #stockCol),
+body:not(.dash) #viewPlan[data-show="appt"] #solidSec,
+body:not(.dash) #viewPlan[data-show="solid"] #apptCol > :not(#solidSec) { display: none; }
+/* 이유식 칸: 오늘 메뉴는 크게, 새 재료는 주황 */
+#solidPlan { gap: 6px; }
 #solidPlan .menu { font-size: 18px; line-height: 1.35; }
 #solidPlan .new { color: var(--accent); font-weight: 600; font-size: 13px; }
 #solidPlan .cook { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }

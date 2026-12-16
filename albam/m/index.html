@@ -120,6 +120,14 @@
 </div>
 
 <main id="viewPlan" hidden>
+  <!-- 구분 버튼(m/plan.js): 고른 묶음만 보인다. 넓은 창 대시보드에서는 숨기고 다 보여 준다 -->
+  <div class="seg five" id="planSeg">
+    <button data-show="all">전체</button>
+    <button data-show="todo">할 일</button>
+    <button data-show="appt">일정</button>
+    <button data-show="solid">이유식</button>
+    <button data-show="stock">재고</button>
+  </div>
   <!-- 오늘 한눈에(m/glance.js): 오늘 한 일을 분류별 줄에 막대로. 세훈이 기록은 육아 줄 -->
   <section id="glanceSec">
     <div class="secHead"><h2>오늘 한눈에</h2></div>
@@ -154,13 +162,18 @@
   </section>
   <!-- 일정 + 아이폰 캘린더 묶음: 폰에서는 없는 것처럼, 대시보드에서는 한 칸 -->
   <div id="apptCol">
-  <section>
+  <!-- 이유식 식단(src/solid-plan.js): 오늘 먹일 메뉴, 큐브 만드는 날, 다음 며칠. 식단표가 끝나면 숨는다 -->
+  <section id="solidSec" hidden>
+    <div class="secHead"><h2>이유식</h2><span class="hint" id="solidHead"></span></div>
+    <div class="card" id="solidPlan"></div>
+  </section>
+  <section id="apptSec">
     <div class="secHead"><h2>일정</h2><button class="btn small" id="apptAdd">+ 일정 넣기</button></div>
     <div id="apptList"></div>
     <div class="hint" id="apptEmpty">넣어 둔 일정이 없어요</div>
   </section>
   <!-- 아이폰 캘린더: 공개 캘린더 주소를 넣어 두면 그 일정이 위 일정에 같이 보인다(보기만, 고치는 건 아이폰 캘린더에서) -->
-  <section>
+  <section id="calSec">
     <div class="secHead"><h2>아이폰 캘린더</h2><button class="btn small" id="calAdd">+ 캘린더 연결</button></div>
     <div id="calList"></div>
     <div class="hint" id="calEmpty">아이폰 캘린더에서 '공개 캘린더'를 켜고 그 주소를 넣으면, 거기 넣은 일정이 여기 일정에 같이 보여요.</div>
@@ -198,9 +211,6 @@
     <button data-days="90">90일</button>
   </div>
   <div class="hint warn" id="statMsg"></div>
-
-  <!-- 이유식 식단(src/solid-plan.js): 이유식 탭에서만. 오늘 먹일 메뉴, 큐브 만드는 날, 다음 며칠 -->
-  <section class="card" id="solidPlan" hidden></section>
 
   <div id="statDays">
     <section class="card">
@@ -340,7 +350,9 @@
   <form id="todoForm">
     <h2 id="todoTitle" tabindex="-1" autofocus></h2>
     <label class="field"><span>무슨 일</span><input type="text" id="todoName" maxlength="60" autocomplete="off" placeholder="예: 분유 주문, 젖병 소독"></label>
-    <div class="field"><span>되풀이</span>
+    <!-- 이어지는 할 일(supabase/043): 앞 할 일을 끝내면 이 일의 차례가 온다. 고르면 되풀이·날짜 칸이 숨는다 -->
+    <label class="field"><span>앞 할 일(끝나면 이 일의 차례가 와요)</span><select id="todoAfter"></select></label>
+    <div class="field" id="todoRepeatField"><span>되풀이</span>
       <div class="seg five" id="todoRepeat">
         <button type="button" data-repeat="">한 번</button>
         <button type="button" data-repeat="daily">매일</button>
@@ -368,7 +380,7 @@
       </div>
     </div>
     <label class="field" id="todoEveryField" hidden><span>며칠마다(끝낸 날부터 센다)</span><input type="number" id="todoEvery" inputmode="numeric" min="2" max="365" step="1"></label>
-    <label class="field"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
+    <label class="field" id="todoDateField"><span id="todoDateLabel">기한(없어도 됨)</span><input type="date" id="todoDate"></label>
     <label class="field"><span>메모</span><input type="text" id="todoNote" autocomplete="off"></label>
     <!-- 끝낸 할 일을 고칠 때: ○ 를 나중에 눌렀으면 실제로 한 때로 바꾼다(supabase/039). 새로 넣을 때: 이미 한 일이면 끝낸 때를 넣는다 -->
     <!-- 날짜와 시각을 따로 둔다: PC 에서 자판으로 넣을 때 한 칸(datetime-local)은 연·월·일·오전/오후·시·분을 다 채워야 값이 되어, 시각만 치면 빈 것으로 저장됐다 -->
