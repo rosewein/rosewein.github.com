@@ -13,8 +13,8 @@ import { renderText, type View } from './render.ts';
 
 const API_KEY = Deno.env.get('CARE_API_KEY') ?? 'sb_publishable_87W4Yg7J_a7vb9XnoSp4OA_OrX5krqY';
 const REST = `${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/`;
-// 폼을 GitHub Pages 에 올린 뒤 비밀값 SHOP_FORM_URL 에 주소를 넣으면 목록에 '산 물건 등록' 줄이 나온다(비어 있으면 그 줄을 숨김)
-const FORM_URL = Deno.env.get('SHOP_FORM_URL') ?? '';
+// 입력 폼 주소(GitHub Pages). 비밀값 SHOP_FORM_URL 로 바꿀 수 있고, 빈 값을 주면 목록에서 폼 줄을 숨긴다
+const FORM_URL = Deno.env.get('SHOP_FORM_URL') ?? 'https://rosewein.github.io/albam/bird-inbox.html';
 const FIELDS = ['name', 'bought_on', 'qty', 'unit', 'price', 'store', 'note'] as const;
 
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
@@ -65,12 +65,14 @@ Deno.serve(async (req) => {
     if (key.length < 20) return text('주소가 맞지 않아요', 403);
     const view = await rpc('care_shop_view', { p_key: key });
     if (view?.denied) return text('주소가 맞지 않아요', 403);
+    // 폼 주소 끝에 #k=열쇠 를 붙여 열쇠 칸이 미리 채워지게 한다(# 뒤는 GitHub Pages 서버로 가지 않음)
+    const formUrl = FORM_URL ? `${FORM_URL}#k=${encodeURIComponent(key)}` : '';
     if (url.searchParams.get('f') === 'json') {
-      return new Response(JSON.stringify({ ...view, form_url: FORM_URL }, null, 1), {
+      return new Response(JSON.stringify({ ...view, form_url: formUrl }, null, 1), {
         headers: { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
       });
     }
-    return text(renderText(view as View, FORM_URL));
+    return text(renderText(view as View, formUrl));
   } catch (e) {
     console.error('albam-shop failed', String(e));
     return text('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요', 503);

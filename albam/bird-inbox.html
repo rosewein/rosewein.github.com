@@ -27,8 +27,9 @@
 </ul>
 
 <form method="post" action="https://dkeiwryjvussejrevigh.supabase.co/functions/v1/albam-shop" accept-charset="utf-8">
-  <label for="k">열쇠 <span class="hint">재고 목록 페이지 주소에서 k= 뒤의 값</span></label>
-  <input id="k" name="k" type="text" required minlength="20" maxlength="100" autocomplete="off">
+  <label for="k">열쇠 <span class="hint">재고 목록 페이지의 '산 물건 등록' 주소로 열면 미리 채워집니다. 비어 있으면 목록 주소의 k= 뒤 값</span></label>
+  <input id="k" name="k" type="text" required minlength="20" maxlength="100" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <p id="k-filled" class="hint" hidden>열쇠가 채워져 있어요.</p>
 
   <label for="name">품목명 <span class="hint">재고 목록에 있는 이름이면 그 이름 그대로. 예: 화장지</span></label>
   <input id="name" name="name" type="text" required maxlength="40">
@@ -53,5 +54,16 @@
 
   <button type="submit">대기함에 등록</button>
 </form>
+<script>
+  // 주소 끝의 #k=열쇠 로 열면 열쇠 칸을 미리 채운다. # 뒤는 서버로 가지 않는다.
+  (function () {
+    var m = location.hash.match(/(?:^#|&)k=([^&]+)/);
+    if (!m) return;
+    var k = decodeURIComponent(m[1]).trim();
+    if (k.length < 20 || k.length > 100) return;
+    document.getElementById('k').value = k;
+    document.getElementById('k-filled').hidden = false;
+  })();
+</script>
 </body>
 </html>
