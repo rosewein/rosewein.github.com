@@ -1667,6 +1667,16 @@ begin
   begin perform public.care_agent_goods_record('{"name":"세제","type":"buy","qty":1,"url":"ftp://x"}'); raise exception 'FAIL: agent bad url';
   exception when invalid_parameter_value then null; end;
   raise notice 'ok - agent asks when several goods match, rejects bad input';
+  -- 044: 분류. 새 물건에 붙고, 있는 물건은 보냈을 때만 바뀐다
+  r := public.care_agent_goods_record('{"name":"기저귀 크림","type":"buy","qty":2,"category":"아기용"}');
+  if r #>> '{item,place}' <> '아기용' then raise exception 'FAIL: agent category on create %', r; end if;
+  r := public.care_agent_goods_record('{"name":"기저귀 크림","type":"use","qty":1}');
+  if r #>> '{item,place}' <> '아기용' then raise exception 'FAIL: agent category kept %', r; end if;
+  r := public.care_agent_goods_record('{"name":"기저귀 크림","type":"use","qty":1,"category":"생필품"}');
+  if r #>> '{item,place}' <> '생필품' then raise exception 'FAIL: agent category changed %', r; end if;
+  begin perform public.care_agent_goods_record('{"name":"기저귀 크림","type":"buy","qty":1,"category":"열한글자가넘는분류이름"}'); raise exception 'FAIL: agent long category';
+  exception when invalid_parameter_value then null; end;
+  raise notice 'ok - agent sets the category';
 end $$;
 set request.jwt.claims = '';
 reset role;

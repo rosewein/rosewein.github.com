@@ -180,6 +180,7 @@ albam/
 │  ├─ 041_goods.sql         집안 물건 재고 care_goods · care_goods_moves · care__goods() · care_goods() · care_goods_log() · care_set_goods() · care_goods_move() · care_cancel_goods_move() · care_cancel_goods()
 │  ├─ 042_agent_goods.sql   Claude 커넥터로 집안 물건 care_agent_goods() · care_agent_goods_record() · care_agent_goods_undo()
 │  ├─ 043_todo_chain.sql    이어지는 할 일: care_todos.after_id(앞 할 일)·ready_at(차례). 앞 할 일을 끝내면 다음 단계의 차례가 온다
+│  ├─ 044_agent_goods_category.sql  Claude 커넥터로 넣을 때 분류(category → care_goods.place)도 받기
 │  ├─ functions/care-push/  Edge Function: 알림 보내기(index.ts), 웹 푸시 암호화·서명(webpush.js)
 │  ├─ functions/care-watch/ Edge Function: 워치 단축어 하나로 고르고 넣기(목록 → 고른 것 넣기)
 │  ├─ functions/care-calendar/ Edge Function: 공개 캘린더 주소 읽어 오기(index.ts), 캘린더 파일 읽기·되풀이 펼치기(ics.js)
@@ -392,6 +393,7 @@ Edge Function 은 `care_push_job(p_secret, p_id, p_op, p_skip_session)`(문구·
 - `care_goods_log(id)` 는 최근 것부터 60건, 줄마다 그 뒤 남은 수(`left`). 잘못 넣은 줄은 `care_cancel_goods_move(id)`(취소 표시), `false` 로 되살린다.
 - 폰 화면은 할 일·일정 쪽의 재고 아래(`m/goods.js`). 줄의 [−1] 은 오늘 하나 썼어요. 미리 보기는 `src/goods.js` 의 `walkGoods` 로 같은 셈을 한다. "살 것" 모아 보기는 아직 없다.
 - Claude 커넥터(042, `albam-mcp` 의 `albam_goods` · `albam_goods_record` · `albam_goods_undo`): "오늘 화장지 30롤을 코스트코에서 샀어"를 말로 넣는다. `care_agent_goods_record(p)` 가 이름으로 물건을 찾고(띄어쓰기 무시, 일부만 말해도 됨) 없으면 산 것·센 것일 때 새로 만든다. 여럿이 걸리면 `ambiguous` 로 후보를 돌려준다.
+- 분류: `care_goods.place` 칸에 둔다(아기용 · 식재료 · 생필품 · 세탁·청소 가운데 고르거나 직접 쓴다, `src/goods.js` 의 `PLACES`). 화면은 이 순서로 묶어 보여 주고, 직접 쓴 분류와 분류 없는 것이 뒤에 온다. Claude 커넥터는 `category` 로 받는다(044).
 
 **할 일**(028): 쓰기는 다른 표처럼 함수로만 한다.
 - `care_todos() → {"today": "2026-12-12", "todos": [{id, title, note, due_date, repeat, repeat_days, repeat_every, done_at, done_today, days_left}]}`. 끝낸 한 번짜리는 7일 동안만 따라온다. 묶고 줄 세우는 건 화면이 한다(`src/todos.js groupTodos`).

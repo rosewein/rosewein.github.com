@@ -13,6 +13,8 @@ import { addDays, daysBetween, dateText } from './todos.js';
 export const NAME_MAX = 40;
 export const UNIT_MAX = 6;
 export const PLACE_MAX = 10;
+/** 분류: 자주 쓰는 것(이 순서로 보인다). 다른 말을 직접 써도 된다 */
+export const PLACES = ['아기용', '식재료', '생필품', '세탁·청소'];
 export const STORE_MAX = 40;
 export const NOTE_MAX = 100;
 export const URL_MAX = 500;
@@ -66,7 +68,7 @@ export function walkGoods(moves, rate, today) {
  * @property {string} id
  * @property {string} name
  * @property {string} unit              세는 말("롤")
- * @property {string|null} place        묶음("욕실")
+ * @property {string|null} place        분류("아기용", "식재료", "생필품" …)
  * @property {number} low_at            이만큼 남으면 살 때
  * @property {string|null} url          상품 주소
  * @property {number|null} use_per_day  하루에 쓰는 수를 적어 둔 것
@@ -159,7 +161,7 @@ export function buildGoods({ id = null, name, unit = '', place = '', low_at = ''
   const word = String(unit || '').trim() || DEFAULT_UNIT;
   if (word.length > UNIT_MAX) return { error: `세는 말은 ${UNIT_MAX}자까지 쓸 수 있어요` };
   const group = String(place || '').trim();
-  if (group.length > PLACE_MAX) return { error: `묶음은 ${PLACE_MAX}자까지 쓸 수 있어요` };
+  if (group.length > PLACE_MAX) return { error: `분류는 ${PLACE_MAX}자까지 쓸 수 있어요` };
   const low = toNumber(low_at) ?? DEFAULT_LOW;
   if (!Number.isFinite(low) || low < 0 || low > QTY_MAX) return { error: '살 때는 0 이상의 수로 넣어 주세요' };
   const link = String(url || '').trim();
@@ -175,7 +177,7 @@ export function buildGoods({ id = null, name, unit = '', place = '', low_at = ''
 /** 살 것 목록(순수 함수): 다 떨어진 것 먼저, 그다음 살 때인 것 */
 export const toBuy = (items) => items.filter((g) => g.low).sort((a, b) => (a.qty > 0 ? 1 : 0) - (b.qty > 0 ? 1 : 0));
 
-/** 묶음별로 묶는다(순수 함수). 묶음이 없는 것은 맨 뒤 */
+/** 분류별로 묶는다(순수 함수). 자주 쓰는 분류(PLACES) 순서 먼저, 직접 쓴 분류, 분류가 없는 것은 맨 뒤 */
 export function byPlace(items) {
   const groups = [];
   for (const g of items) {
@@ -184,7 +186,8 @@ export function byPlace(items) {
     if (!group) groups.push(group = { place, items: [] });
     group.items.push(g);
   }
-  return groups.sort((a, b) => (a.place ? 0 : 1) - (b.place ? 0 : 1));
+  const rank = (place) => (!place ? PLACES.length + 1 : PLACES.includes(place) ? PLACES.indexOf(place) : PLACES.length);
+  return groups.sort((a, b) => rank(a.place) - rank(b.place));
 }
 
 /** 미리 보기·시험용: 서버(care_goods)가 주는 한 줄을 들고 남에서 만든다(순수 함수) */
