@@ -204,6 +204,34 @@ int main(void)
     care_solid_amounts(400, quick); assert(quick[4] == 250);
     assert(care_clamp_solid(0) == 5 && care_clamp_solid(505) == 500 && care_clamp_solid(35) == 35);
 
+    /* 이유식 식단표: 12/21~1/19 서른 날만, 새 재료 조각만 fresh */
+    care_menu_t menu;
+    struct tm md = { .tm_year = 126, .tm_mon = 11, .tm_mday = 20, .tm_hour = 12, .tm_isdst = -1 };
+    assert(!care_solid_menu(mktime(&md), &menu) && menu.count == 0);          /* 시작 전날 */
+    md.tm_mday = 21; md.tm_hour = 0;
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1 && menu.part[0].fresh);
+    same(menu.part[0].text, "쌀죽 5~10");
+    md.tm_mday = 25; md.tm_hour = 23;
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2);
+    same(menu.part[0].text, "쌀죽 15 + 소고기 10, "); assert(!menu.part[0].fresh);
+    same(menu.part[1].text, "애호박 5"); assert(menu.part[1].fresh);
+    md.tm_mday = 31;
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2); same(menu.part[1].text, "노른자 1/8개(약 2g)");
+    md = (struct tm){ .tm_year = 127, .tm_mon = 0, .tm_mday = 1, .tm_hour = 9, .tm_isdst = -1 };
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀오트밀(3:1) 30 + 소고기 10, 청경채 10");
+    md.tm_mday = 2;                                                            /* 새 재료 둘 */
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 4);
+    same(menu.part[1].text, "감자 5"); same(menu.part[2].text, ", "); same(menu.part[3].text, "단호박 5");
+    assert(menu.part[1].fresh && !menu.part[2].fresh && menu.part[3].fresh);
+    md.tm_mday = 12;
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 3); same(menu.part[1].text, "땅콩버터 1~2g");
+    md.tm_mday = 19;
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀오트밀(1:1) 30 + 밀가루 + 소고기 15, 계란 2작은술, 브로콜리 15");
+    md.tm_mday = 20;
+    assert(!care_solid_menu(mktime(&md), &menu));                             /* 끝난 다음 날 */
+    md = (struct tm){ .tm_year = 127, .tm_mon = 11, .tm_mday = 25, .tm_hour = 9, .tm_isdst = -1 };
+    assert(!care_solid_menu(mktime(&md), &menu));                             /* 이듬해 같은 날 */
+
     printf("care_text: 모두 통과\n");
     return 0;
 }
