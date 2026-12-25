@@ -31,6 +31,10 @@ CONFIG_SPIRAM_SPEED_200M=y
 # (안쪽 256KB 를 따로 떼어 두는 SPIRAM_MALLOC_RESERVE_INTERNAL 은 오히려 보통 쓸 몫을 줄여 0.2.4 가
 #  켜진 지 1분도 안 돼 죽고 다시 켜지기를 되풀이했다. 넣지 않는다)
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# 와이파이 칩(C6)에서 받는 버퍼도 PSRAM 에서 먼저 받는다. 0.7.1 이 남긴 기록: 데이터가 몰려 더 큰 버퍼가
+# 필요할 때 안쪽 메모리에 그만한 덩어리(가장 큰 것이 31KB쯤)가 없어 esp_hosted 가 스스로 죽었다
+# (sdio_drv.c 의 "no more heap space" assert). 수신 방식을 바꾸는 길은 C6 쪽과 방식이 어긋나 못 쓴다
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
 
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
