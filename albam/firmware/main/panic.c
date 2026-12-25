@@ -62,6 +62,15 @@ static bool readable(const void *p)
     return esp_ptr_in_dram(p) || esp_ptr_external_ram(p);
 }
 
+/* 링커가 정해 주는 코드 구간의 처음과 끝 */
+extern char _text_start, _text_end, _iram_text_start, _iram_text_end;
+
+static bool is_code(uint32_t v)
+{
+    return (v >= (uint32_t)&_text_start && v < (uint32_t)&_text_end) ||
+           (v >= (uint32_t)&_iram_text_start && v < (uint32_t)&_iram_text_end);
+}
+
 void __real_esp_panic_handler(panic_info_t *info);
 
 /* 죽을 때 IDF 가 부르는 함수 앞에 끼어든다. 여기서 또 죽으면 안 되므로 읽기만 하고, 잠금을 잡는 것은 부르지 않는다 */
@@ -93,12 +102,13 @@ void __wrap_esp_panic_handler(panic_info_t *info)
             n->ra = frame->ra;
             n->sp = frame->sp;
             n->mtval = frame->mtval;
-            /* 스택에서 플래시의 코드 주소처럼 보이는 값만 고른다(0x40000000~. 0x48000000~ 은 PSRAM 이라 뺀다) */
+            /* 스택에서 코드 주소만 고른다: 링커가 알려 주는 코드 구간(플래시의 코드, 램의 코드) 안의 값.
+             * 0.7.1 은 플래시 전체(0x40000000~)를 봐서 글자·표 같은 값의 주소가 많이 섞였다 */
             const uint32_t *word = (const uint32_t *)(frame->sp & ~3u);
             uint32_t last = 0;
             for (int seen = 0; seen < NOTE_SCAN_WORDS && n->stack_count < NOTE_STACK && readable(word); word++, seen++) {
                 uint32_t v = *word;
-                if (v >= 0x40000000u && v < 0x44000000u && v != last) {
+                if (is_code(v) && v != last) {
                     n->stack[n->stack_count++] = v;
                     last = v;
                 }
