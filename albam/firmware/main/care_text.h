@@ -135,6 +135,17 @@ void care_solid_total(const care_solid_t *solid, char *out, size_t len);
 void care_solid_amounts(int last, int out[CARE_SOLID_AMOUNTS]);
 int care_clamp_solid(int ml);                  /* 5~500 */
 
+/* 이유식 식단표(웹앱 src/solid-plan.js 의 PLAN 과 같다: 2026-12-21 부터 30일). 식단이 바뀌면 두 곳을 같이 고친다.
+ * 그날 메뉴를 조각으로 나눠 준다. 새 재료가 든 조각은 fresh(화면이 주황으로).
+ *   12/25 → "쌀죽 15 + 소고기 10, " / "애호박 5"(fresh) */
+#define CARE_MENU_PARTS 8
+typedef struct {
+    int count;
+    struct { char text[128]; bool fresh; } part[CARE_MENU_PARTS];
+} care_menu_t;
+/* 식단표 밖의 날이면 false(count 0) */
+bool care_solid_menu(time_t now, care_menu_t *out);
+
 /* 분유 양(웹앱 src/formula.js). 브레짜는 물을 60~300ml, 30ml 단위로 고르고 압타밀은 물 30ml 에 1스푼(다 타면 약 33.3ml).
  * 그래서 브레짜 180 → 200ml, 210 → 230ml, 240 → 270ml */
 int care_water_for(int ml);                    /* 완성량이 브레짜 한 칸과 딱 맞으면 그 물 양, 아니면 0 */

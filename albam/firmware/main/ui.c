@@ -51,6 +51,10 @@ typedef struct {
 
 static lv_obj_t *s_home, *s_age, *s_total, *s_today, *s_clock, *s_status, *s_sprite, *s_words, *s_label, *s_bar;
 static ago_line_t s_bubble_ago;
+/* 말풍선 오른쪽 위의 오늘 이유식 메뉴: "이유식 " + 조각들(새 재료는 주황). 식단표 밖의 날에는 비운다 */
+static lv_obj_t *s_menu;
+static lv_span_t *s_menu_span[1 + CARE_MENU_PARTS];
+static int s_menu_day = -1;           /* 지금 띄운 메뉴의 날(tm_yday). 날이 바뀔 때만 다시 그린다 */
 static card_t s_feed, s_diaper, s_sleep, s_solid_card;
 static care_solid_t s_solid = { .ml = -1 };   /* 마지막 이유식, 오늘 합계 */
 static const char *volatile s_where = "home";
@@ -782,6 +786,22 @@ static void build_home(void)
     s_label = label(bubble, F.text, C_DIM, "");
     lv_obj_align(s_label, LV_ALIGN_BOTTOM_LEFT, 32, -20);
 
+    /* 오늘 이유식 메뉴: 문구 옆 빈자리에 오른쪽으로 붙여, 길면 두 줄까지 */
+    s_menu = lv_spangroup_create(bubble);
+    lv_spangroup_set_mode(s_menu, LV_SPAN_MODE_BREAK);
+    lv_spangroup_set_max_lines(s_menu, 2);
+    lv_spangroup_set_align(s_menu, LV_TEXT_ALIGN_RIGHT);
+    lv_obj_remove_flag(s_menu, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(s_menu, F.small, 0);
+    lv_obj_set_style_text_color(s_menu, lv_color_hex(C_TEXT), 0);
+    lv_obj_set_width(s_menu, 540);
+    lv_obj_align(s_menu, LV_ALIGN_TOP_RIGHT, -32, 20);
+    for (int i = 0; i <= CARE_MENU_PARTS; i++) {
+        s_menu_span[i] = lv_spangroup_add_span(s_menu);
+        lv_span_set_text(s_menu_span[i], "");
+    }
+    lv_style_set_text_color(lv_span_get_style(s_menu_span[0]), lv_color_hex(C_DIM));
+
     /* 아래: 수유 · 기저귀 · 잠 */
     card_create(&s_feed, s_home, feed_clicked);
     card_create(&s_diaper, s_home, diaper_clicked);
@@ -798,6 +818,27 @@ static void build_home(void)
     lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* 오늘 이유식 메뉴를 말풍선에 띄운다. 날이 바뀔 때만 조각을 다시 채운다 */
+static void update_menu(time_t now)
+{
+    struct tm t;
+    localtime_r(&now, &t);
+    if (!net_time_synced() || t.tm_yday == s_menu_day) {
+        return;
+    }
+    s_menu_day = t.tm_yday;
+    care_menu_t menu;
+    bool has = care_solid_menu(now, &menu);
+    lv_span_set_text(s_menu_span[0], has ? "이유식  " : "");
+    for (int i = 0; i < CARE_MENU_PARTS; i++) {
+        lv_span_t *span = s_menu_span[1 + i];
+        bool on = has && i < menu.count;
+        lv_span_set_text(span, on ? menu.part[i].text : "");
+        lv_style_set_text_color(lv_span_get_style(span), lv_color_hex(on && menu.part[i].fresh ? C_ACCENT : C_TEXT));
+    }
+    lv_spangroup_refresh(s_menu);
+}
+
 static void update_home(const net_status_t *net, care_state_t care)
 {
     static uint32_t seen;
@@ -812,6 +853,7 @@ static void update_home(const net_status_t *net, care_state_t care)
         set_text(s_clock, v.clock);
         set_text(s_today, v.today);
     }
+    update_menu(time(NULL));
     set_text(s_age, v.age);
     set_text(s_total, v.total);
     set_text(s_words, v.words);

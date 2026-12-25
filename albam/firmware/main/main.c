@@ -9,6 +9,7 @@
 #include "care.h"
 #include "net.h"
 #include "ota.h"
+#include "panic.h"
 #include "store.h"
 #include "update.h"
 #include "ui.h"
@@ -159,6 +160,7 @@ static bool on_trial(void)
 void app_main(void)
 {
     store_init();
+    panic_note_load();   /* 지난번에 죽어서 다시 켜졌으면 그 자리를 저장해 둔다 */
     ota_init();
     net_init();
     care_start();
