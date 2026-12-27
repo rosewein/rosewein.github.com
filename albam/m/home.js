@@ -12,7 +12,7 @@
 
 import { KIND, SOURCE, feedingNow, sleepingNow, moreTypes, setRecordTypes } from '../src/domain.js';
 import { agoParts, formatClockOn, formatLongDate } from '../src/time.js';
-import { stepMachine, machineLabel } from '../src/formula.js';
+import { stepMachine, machineLabel, stepLabel } from '../src/formula.js';
 import { ageParts, diaperDetail, hungryLimit } from '../src/ui/status.js';
 import { memoHas, toggleMemo } from './phrases.js';
 import { todoRow, whenLine } from './plan.js';
@@ -201,6 +201,8 @@ export function setupHome(ctx) {
     render();
   });
   for (const b of document.querySelectorAll('#feedSteps [data-step]')) {
+    // 한 칸 버튼의 숫자는 설정대로(스푼 ±40, 브레짜 ±30)
+    if (b.dataset.step.endsWith('machine')) b.textContent = stepLabel(b.dataset.step.startsWith('-') ? -1 : 1, cfg.machine)[0];
     b.addEventListener('click', () => {
       const step = b.dataset.step;
       const next = step.endsWith('machine') ? stepMachine(amount(), step.startsWith('-') ? -1 : 1, cfg.formula, cfg.machine) : amount() + Number(step);

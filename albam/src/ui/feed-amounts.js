@@ -1,5 +1,5 @@
 // 수유량 설정: 수유 창의 빠른 선택 양 세 개를 바꾸는 창.
-// 브레짜로 타므로 브레짜 한 칸(물 30ml) 단위로만 바꾼다(브레짜 180 = 200ml, 210 = 230ml, 240 = 270ml).
+// 스푼으로 타므로 1스푼(40ml) 단위로만 바꾼다(5스푼 = 200ml, 6스푼 = 240ml, 7스푼 = 280ml).
 // 저장하면 Supabase care_settings.feed_amounts 에 들어가 모든 기기가 같은 양을 쓴다.
 // 연결이 끊겼으면 기록처럼 쌓아 두었다가 보낸다(api/index.js updateFeedAmounts).
 
@@ -12,7 +12,7 @@ import { APTAMIL, BREZZA, stepMachine } from '../formula.js';
 export const SLOT_COUNT = 3;
 
 /**
- * 지금 양 목록을 칸 수에 맞춘다(순수 함수). 모자라면 마지막 양에서 브레짜 한 칸씩 더해 채운다.
+ * 지금 양 목록을 칸 수에 맞춘다(순수 함수). 모자라면 마지막 양에서 한 칸씩 더해 채운다.
  * @param {number[]} amounts
  * @param {import('./amount.js').Mixing} [mixing]
  */
@@ -32,7 +32,7 @@ export function setupFeedAmounts(ctx, { current, back }) {
 
   function render() {
     $('#amountSlots').replaceChildren(...slots.map((ml, i) => {
-      // 칸마다 [-30 브레짜] 230ml 브레짜 210 [+30 브레짜]
+      // 칸마다 [-40 1스푼] 240ml 6스푼 [+40 1스푼]
       const steps = amountSteppers({
         get: () => slots[i],
         set: (v) => { slots[i] = v; render(); },

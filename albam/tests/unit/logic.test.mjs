@@ -9,7 +9,7 @@ import { applyPending, findLocalDuplicate } from '../../src/api/pending.js';
 const { chooseMood } = await import('../../src/ui/status.js');
 const { feedAmountsOf, clampAmount } = await import('../../src/ui/quick-record.js');
 const { toSlots } = await import('../../src/ui/feed-amounts.js');
-const { mlForScoops, mlForWater, waterFor, machineLabel, machineAmounts, stepMachine } = await import('../../src/formula.js');
+const { mlForScoops, mlForWater, waterFor, machineLabel, fitLabel, stepLabel, machineAmounts, stepMachine, ABSOLUTE, SCOOP } = await import('../../src/formula.js');
 
 const NOW = new Date(2026, 10, 6, 15, 0);
 const ago = (min) => new Date(NOW - min * 60000);
@@ -63,6 +63,25 @@ test('캐릭터 기분 우선순위', () => {
   assert.equal(chooseMood({ ...base, minutesSinceFeed: null }), 'normal');
   assert.equal(chooseMood({ ...base, sleeping: true, minutesSinceFeed: 200 }), 'sleep', '자는 중이면 낮에도, 배고픈 시간이어도 잠');
   assert.equal(chooseMood({ ...base, sleeping: true, happy: true }), 'happy');
+});
+
+test('앱솔루트를 스푼으로(1스푼 + 물 = 40ml): 한 칸 = 1스푼 = 40ml', () => {
+  assert.deepEqual(machineAmounts(ABSOLUTE, SCOOP), [40, 80, 120, 160, 200, 240, 280, 320]);
+  assert.equal(mlForScoops(5, ABSOLUTE), 200);
+  assert.equal(machineLabel(160, ABSOLUTE, SCOOP), '4스푼');
+  assert.equal(machineLabel(240, ABSOLUTE, SCOOP), '6스푼');
+  assert.equal(machineLabel(230, ABSOLUTE, SCOOP), '스푼 수 아님');
+  assert.equal(fitLabel(230, ABSOLUTE, SCOOP), '');
+  assert.equal(stepMachine(200, +1, ABSOLUTE, SCOOP), 240);
+  assert.equal(stepMachine(240, +1, ABSOLUTE, SCOOP), 280);
+  assert.equal(stepMachine(200, -1, ABSOLUTE, SCOOP), 160);
+  assert.equal(stepMachine(230, +1, ABSOLUTE, SCOOP), 240, '옛 양(브레짜 칸)은 가까운 위 스푼으로');
+  assert.equal(stepMachine(230, -1, ABSOLUTE, SCOOP), 200, '가까운 아래 스푼으로');
+  assert.equal(stepMachine(320, +1, ABSOLUTE, SCOOP), 320, '8스푼 위로는 안 감');
+  assert.equal(stepMachine(40, -1, ABSOLUTE, SCOOP), 40);
+  assert.deepEqual(stepLabel(+1, SCOOP), ['+40', '1스푼']);
+  assert.deepEqual(stepLabel(-1), ['-30', '브레짜']);
+  assert.deepEqual(toSlots([200], { formula: ABSOLUTE, machine: SCOOP }), [200, 240, 280]);
 });
 
 test('브레짜(물 30ml 단위) + 압타밀(물 30ml에 1스푼) → 완성량', () => {

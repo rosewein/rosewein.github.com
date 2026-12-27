@@ -301,16 +301,16 @@ int main(int argc, char **argv)
     run(1200);
     snprintf(name, sizeof(name), "%s/5-empty", out); save(name);
 
-    /* 기록하기: 수유 창 → +30 → 지금 저장 → "저장됨 [취소]" */
+    /* 기록하기: 수유 창 → +40 → 지금 저장 → "저장됨 [취소]" */
     s_care = CARE_OK;
     s_summary = (care_summary_t){ .valid = true, .feed = { .at = AGO(155), .ml = 200 }, .diaper = { .at = AGO(70), .type = DIAPER_PEE },
                                   .sleep = { .at = AGO(300), .ended_at = AGO(40) }, .today = { 3, 570 },
-                                  .age = { true, 142, 4, 20, true, 3, 28 }, .amount_count = 3, .amounts = { 200, 230, 270 } };
+                                  .age = { true, 142, 4, 20, true, 3, 28 }, .amount_count = 3, .amounts = { 200, 240, 280 } };
     snprintf(s_summary.sleep.id, sizeof(s_summary.sleep.id), "sleep-id");
     s_generation++;
     run(1200);
     tap(200, 560);                 /* 수유 칸 */
-    tap(916, 358);                 /* +30 브레짜 */
+    tap(916, 358);                 /* +40(1스푼) */
     snprintf(name, sizeof(name), "%s/9-feed-sheet", out); save(name);
     tap(1000, 566);                /* 지금 저장 */
     run(600);

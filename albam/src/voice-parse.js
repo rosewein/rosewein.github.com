@@ -183,8 +183,9 @@ function parseDiaper(t, now) {
 function parseFeed(t, now, formula, machine) {
   const when = parseWhen(t, now);
   const rest = when.matched ? t.replace(when.matched, ' ') : t;
-  // 브레짜 숫자는 물 양 → 완성량
+  // 브레짜 숫자는 물 양 → 완성량. 스푼으로 타는 지금(machine.byScoop)은 브레짜가 없어 못 알아들은 것으로 한다
   const brezza = rest.match(/브레짜\s*(\d+)/);
+  if (brezza && machine.byScoop) return fail('feed_amount');
   if (brezza) {
     const water = +brezza[1];
     if (water < machine.minWaterMl || water > machine.maxWaterMl || water % machine.stepWaterMl) return fail('feed_amount');

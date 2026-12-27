@@ -11,7 +11,7 @@ import { goodsRow, walkGoods } from '../goods.js';
 
 const EVENTS_KEY = 'albam.demo.events';
 const AMOUNTS_KEY = 'albam.demo.feedAmounts';
-const DEFAULT_FEED_AMOUNTS = [200, 230, 270];
+const DEFAULT_FEED_AMOUNTS = [200, 240, 280];
 const DUP_WINDOW_MIN = 10;
 const RECENT_LIMIT = 8;
 

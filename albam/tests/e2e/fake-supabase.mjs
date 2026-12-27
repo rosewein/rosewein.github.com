@@ -11,7 +11,7 @@ export async function createFakeSupabase(context) {
   const calls = [];
   let offline = false;
   let tokenNo = 0;
-  let feedAmounts = [200, 230, 270];
+  let feedAmounts = [200, 240, 280];
   const push = { subs: new Map(), tests: [] };
 
   const live = () => events.filter((e) => !e.deleted).sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));

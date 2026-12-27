@@ -25,7 +25,7 @@ const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const DELETE_CONFIRM_MS = 3000;
 const MOVE_LABEL = { count: '지금 있는 수', in: '들어온 수', order: '주문한 수' };
-const NAME_HINT = { diaper: '예: 맥스드라이 팬티', formula: '예: 압타밀' };
+const NAME_HINT = { diaper: '예: 맥스드라이 팬티', formula: '예: 앱솔루트' };
 const SIZE_HINT = { diaper: '예: 4단계', formula: '예: 2단계' };
 
 /**
@@ -144,7 +144,7 @@ export function setupStock(ctx) {
     e.preventDefault();
     const { p, move: m, error } = buildStockItem({ id: editing?.id, kind, name: $('#stockName').value, size: $('#stockSize').value,
       qty: editing ? $('#stockQty').value : $('#stockNow').value, coming: $('#stockComing').value, move,
-      pack_g: $('#stockPack').value, scoop_g: $('#stockScoop').value, scoop_ml: ctx.cfg.formula?.mlPerScoop ?? 100 / 3 });
+      pack_g: $('#stockPack').value, scoop_g: $('#stockScoop').value, scoop_ml: ctx.cfg.formula?.mlPerScoop ?? 40 });
     if (error) { $('#stockMsg').textContent = error; return; }
     const done = !editing ? `${KIND_LABEL[kind]}를 넣었어요` : !m ? '고쳤어요' : m.type === 'count' ? `${asQty(q(m.qty))} 다시 셌어요` : m.type === 'in' ? `${q(m.qty)} 들어왔어요` : `${q(m.qty)} 주문했어요`;
     await act(async () => {

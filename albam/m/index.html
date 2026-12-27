@@ -35,13 +35,13 @@
       <button class="btn main grow" id="feedBtn"></button>
       <button class="btn" id="feedAmountBtn">양 바꾸기</button>
     </div>
-    <!-- 양 바꾸기: 이번 한 번만 다른 양으로. [-30 브레짜] [-10] 200ml [+10] [+30 브레짜] -->
+    <!-- 양 바꾸기: 이번 한 번만 다른 양으로. [-40] [-10] 200ml [+10] [+40]. ±40 은 1스푼(글자는 m/home.js 가 설정대로 넣는다) -->
     <div class="row" id="feedSteps" hidden>
-      <button class="btn step" data-step="-machine">-30</button>
+      <button class="btn step" data-step="-machine">-40</button>
       <button class="btn step" data-step="-10">-10</button>
       <div class="grow center"><span class="val" id="feedAmount"></span><span class="hint" id="feedMachine"></span></div>
       <button class="btn step" data-step="10">+10</button>
-      <button class="btn step" data-step="machine">+30</button>
+      <button class="btn step" data-step="machine">+40</button>
     </div>
     <!-- 수유에 붙이는 문구(m/phrases.js): 먹이기 전에는 다음 수유에, 먹이는 중에는 그 수유에 바로 -->
     <div class="chips" id="feedChips"></div>

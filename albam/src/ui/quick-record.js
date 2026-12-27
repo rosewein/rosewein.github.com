@@ -3,7 +3,7 @@
 // [잠]: 안 자고 있으면 누르는 순간 '잠 시작(지금)'을 넣고, 자는 중이면 '깼어요(지금)'로 끝을 넣는다.
 //       언제 깰지 모르니 잠은 끝 없이 먼저 넣는다(supabase/004_sleep_end.sql). 둘 다 저장 직후 [취소]가 뜬다.
 // 수유 창의 빠른 선택 양은 '수유량 설정'(feed-amounts.js)에서 정한 값이다.
-// 양은 완성량(ml)으로 기록하고, 브레짜에서 고를 물 양을 같이 보여 준다(../formula.js).
+// 양은 완성량(ml)으로 기록하고, 스푼 수를 같이 보여 준다(../formula.js).
 
 import { $, $$, el } from './dom.js';
 import { openSheet } from './sheets.js';
@@ -41,7 +41,7 @@ export function setupQuickRecord(ctx) {
       className: `px${ml === amount ? ' on' : ''}`,
       onClick: () => { sfx.tap(); amount = ml; renderFeed(); },
     }, ...quickAmountLabel(ml, cfg))));
-    // [-10] [-30 브레짜] 200ml/브레짜 180 [+30 브레짜] [+10]
+    // [-10] [-40 1스푼] 200ml/5스푼 [+40 1스푼] [+10]
     $('#stepRow').replaceChildren(...steppers.before, amountView(amount, cfg), ...steppers.after);
   }
 

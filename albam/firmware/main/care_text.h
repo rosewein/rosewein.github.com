@@ -146,10 +146,13 @@ typedef struct {
 /* 식단표 밖의 날이면 false(count 0) */
 bool care_solid_menu(time_t now, care_menu_t *out);
 
-/* 분유 양(웹앱 src/formula.js). 브레짜는 물을 60~300ml, 30ml 단위로 고르고 압타밀은 물 30ml 에 1스푼(다 타면 약 33.3ml).
- * 그래서 브레짜 180 → 200ml, 210 → 230ml, 240 → 270ml */
-int care_water_for(int ml);                    /* 완성량이 브레짜 한 칸과 딱 맞으면 그 물 양, 아니면 0 */
-int care_step_machine(int ml, int direction);  /* 브레짜 한 칸 위/아래 양 */
+/* 분유 양(웹앱 src/formula.js). 앱솔루트를 스푼으로 탄다: 통에 적힌 기준이 [1스푼 + 물 = 40ml](완성량).
+ * 그래서 4스푼 → 160ml, 5스푼 → 200ml, 6스푼 → 240ml. 1~8스푼(40~320ml)
+ * 2026-12 까지는 압타밀 + 브레짜(물 30ml 한 칸 = 완성량 33.3ml)였다 */
+#define CARE_SCOOP_ML 40
+#define CARE_SCOOP_MAX 8
+int care_scoops_for(int ml);                   /* 완성량이 스푼 수와 딱 맞으면 그 스푼 수, 아니면 0 */
+int care_step_scoop(int ml, int direction);    /* 한 스푼 위/아래 양 */
 int care_clamp_amount(int ml);                 /* 5~500 */
 
 /* 아래는 시험하려고 내놓은 조각들 */

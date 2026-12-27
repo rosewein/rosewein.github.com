@@ -24,14 +24,16 @@ window.ALBAM_CONFIG = {
   ],
   diaperMinutes: 180,        // 마지막 기저귀 후 이만큼 지나면 "기저귀 봐 주세요…"
   awakeMinutes: 120,         // 깬 뒤 이만큼 지나면 "졸려요…"
-  defaultAmounts: [200, 230, 270], // 수유량 빠른 선택을 아직 못 받았을 때(평소엔 화면의 '수유량 설정' 값). 브레짜 180·210·240
+  defaultAmounts: [200, 240, 280], // 수유량 빠른 선택을 아직 못 받았을 때(평소엔 화면의 '수유량 설정' 값). 5·6·7스푼
 
-  // 분유·기계: 수유량은 '완성량'으로 기록하고, 화면에 브레짜에서 고를 물 양을 같이 보여 준다.
-  // 압타밀: 물 30ml 에 1스푼, 다 타면 약 33.3ml. 브레짜: 물 60~300ml, 30ml 단위
-  // → 브레짜 180 = 200ml, 210 = 230ml, 240 = 270ml
+  // 분유·타는 법: 수유량은 '완성량'으로 기록하고, 화면에 스푼 수를 같이 보여 준다.
+  // 앱솔루트(2026-12~): 통에 적힌 기준이 [1스푼 + 물 = 40ml]. 스푼으로 손으로 탄다(byScoop: 한 칸 = 1스푼 = 완성량 40ml)
+  // → 4스푼 = 160ml, 5스푼 = 200ml, 6스푼 = 240ml, 7스푼 = 280ml
+  // 전에는 압타밀 + 브레짜: formula { name: '압타밀', waterMlPerScoop: 30, mlPerScoop: 100 / 3, roundMl: 10 },
+  //                         machine { name: '브레짜', minWaterMl: 60, maxWaterMl: 300, stepWaterMl: 30 }
   // 완성량은 10ml 단위로 반올림해 기록한다(roundMl)
-  formula: { name: '압타밀', waterMlPerScoop: 30, mlPerScoop: 100 / 3, roundMl: 10 },
-  machine: { name: '브레짜', minWaterMl: 60, maxWaterMl: 300, stepWaterMl: 30 },
+  formula: { name: '앱솔루트', waterMlPerScoop: 40, mlPerScoop: 40, roundMl: 10 },
+  machine: { name: '스푼', minWaterMl: 40, maxWaterMl: 320, stepWaterMl: 40, byScoop: true },
   dailyReloadHour: 4,        // 24시간 켜 둘 때 하루 한 번 새로 고침하는 시각
   statsDays: 7,              // 통계 쪽에 보여 줄 날 수(오늘 포함)
   upcomingNoticeDays: 2,     // 다가오는 일정(예방접종 예약)을 며칠 전부터 띄울지. 2 = 이틀 전부터(D-2 · 내일 · 오늘)

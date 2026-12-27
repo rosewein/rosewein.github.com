@@ -379,28 +379,17 @@ int care_clamp_solid(int ml)
     return ml < 5 ? 5 : ml > 500 ? 500 : ml;
 }
 
-/* 물 양 → 완성량(10ml 단위 반올림). 210 → 233.3 → 230 */
-static int ml_for_water(int water)
+int care_scoops_for(int ml)
 {
-    return (int)((water / 30.0 * (100.0 / 3.0)) / 10.0 + 0.5) * 10;
+    return ml >= CARE_SCOOP_ML && ml <= CARE_SCOOP_ML * CARE_SCOOP_MAX && ml % CARE_SCOOP_ML == 0 ? ml / CARE_SCOOP_ML : 0;
 }
 
-int care_water_for(int ml)
+int care_step_scoop(int ml, int direction)
 {
-    int water = (int)(ml / (100.0 / 3.0) * 30.0 / 30.0 + 0.5) * 30;
-    int back = ml_for_water(water);
-    return water >= 60 && water <= 300 && back - ml <= 1 && ml - back <= 1 ? water : 0;
-}
-
-int care_step_machine(int ml, int direction)
-{
-    /* 칸에 맞는 양이면 그 칸의 물 양에서, 아니면(220) 물 양을 거꾸로 셈해서 가까운 위/아래 칸으로 */
-    int exact = care_water_for(ml);
-    double steps = (exact ? exact : ml / (100.0 / 3.0) * 30.0) / 30.0;
-    int n = direction > 0 ? (int)(steps + 0.02) + 1 : (int)(steps - 0.02 + 0.999999) - 1;
-    int water = n * 30;
-    water = water < 60 ? 60 : water > 300 ? 300 : water;
-    return ml_for_water(water);
+    /* 스푼 수에 맞는 양이면 한 스푼 위/아래, 아니면(230) 가까운 위/아래 스푼으로(240/200) */
+    int n = direction > 0 ? ml / CARE_SCOOP_ML + 1 : (ml + CARE_SCOOP_ML - 1) / CARE_SCOOP_ML - 1;
+    n = n < 1 ? 1 : n > CARE_SCOOP_MAX ? CARE_SCOOP_MAX : n;
+    return n * CARE_SCOOP_ML;
 }
 
 int care_clamp_amount(int ml)

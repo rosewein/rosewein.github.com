@@ -88,6 +88,10 @@ test('라벨', () => {
   assert.equal(parseUtterance('수유 일곱 스푼', NOW).label, '수유 230ml(7스푼) · 지금');
   assert.equal(parseUtterance('브레짜 180', NOW).label, '수유 200ml(브레짜 180) · 지금');
   assert.equal(parseUtterance('브레짜 200', NOW).ok, false, '브레짜에 없는 칸');
+  // 앱솔루트를 스푼으로 탈 때: 1스푼 = 40ml, 브레짜는 없다
+  const scoop = { formula: { name: '앱솔루트', waterMlPerScoop: 40, mlPerScoop: 40, roundMl: 10 }, machine: { name: '스푼', minWaterMl: 40, maxWaterMl: 320, stepWaterMl: 40, byScoop: true } };
+  assert.equal(parseUtterance('수유 여섯 스푼', NOW, scoop).label, '수유 240ml(6스푼) · 지금');
+  assert.equal(parseUtterance('브레짜 210', NOW, scoop).ok, false, '스푼으로 탈 때는 브레짜 말을 받지 않음');
   assert.equal(parseUtterance('기저귀 대변', NOW).label, '기저귀 대변 · 지금');
   assert.equal(parseUtterance('잠 1시 10분부터 2시 40분까지', NOW).label, '잠 13:10~14:40');
 });

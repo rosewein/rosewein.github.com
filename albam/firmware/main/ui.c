@@ -455,16 +455,16 @@ static bool can_record(void)
     return !s_busy;
 }
 
-/* 수유량 창: 빠른 선택, 브레짜 한 칸(±30)과 ±10, [지금 저장] [먹이기 시작] */
+/* 수유량 창: 빠른 선택, 1스푼(±40)과 ±10, [지금 저장] [먹이기 시작] */
 static void show_amount(void)
 {
     char text[32];
-    int water = care_water_for(s_amount);
+    int scoops = care_scoops_for(s_amount);
     lv_label_set_text_fmt(s_amount_label, "%dml", s_amount);
-    if (water) {
-        snprintf(text, sizeof(text), "브레짜 %d", water);
+    if (scoops) {
+        snprintf(text, sizeof(text), "%d스푼", scoops);
     } else {
-        snprintf(text, sizeof(text), "브레짜 칸 아님");
+        snprintf(text, sizeof(text), "스푼 수 아님");
     }
     set_text(s_machine_label, text);
     /* 고른 양과 같은 빠른 선택 버튼에 테두리 */
@@ -484,24 +484,24 @@ static void quick_amount_clicked(lv_event_t *e)
 
 static void step_clicked(lv_event_t *e)
 {
-    int step = (int)(intptr_t)lv_event_get_user_data(e);   /* ±10, 또는 ±30(브레짜 한 칸) */
-    s_amount = care_clamp_amount(step == 30 || step == -30 ? care_step_machine(s_amount, step) : s_amount + step);
+    int step = (int)(intptr_t)lv_event_get_user_data(e);   /* ±10, 또는 ±40(1스푼) */
+    s_amount = care_clamp_amount(step == CARE_SCOOP_ML || step == -CARE_SCOOP_ML ? care_step_scoop(s_amount, step) : s_amount + step);
     ui_sound(UI_SOUND_TAP);
     show_amount();
 }
 
 static void open_feed(void)
 {
-    static const int DEFAULTS[] = { 200, 230, 270 };   /* 요약을 못 받았을 때(웹앱 defaultAmounts) */
+    static const int DEFAULTS[] = { 200, 240, 280 };   /* 요약을 못 받았을 때(웹앱 defaultAmounts) */
     const int *amounts = s_summary.amount_count ? s_summary.amounts : DEFAULTS;
     int count = s_summary.amount_count ? s_summary.amount_count : 3;
 
     lv_obj_clean(s_amount_row);
     for (int i = 0; i < count; i++) {
         char sub[24] = "";
-        int water = care_water_for(amounts[i]);
-        if (water) {
-            snprintf(sub, sizeof(sub), "브레짜 %d", water);
+        int scoops = care_scoops_for(amounts[i]);
+        if (scoops) {
+            snprintf(sub, sizeof(sub), "%d스푼", scoops);
         }
         lv_obj_t *b = button(s_amount_row, "", quick_amount_clicked, 196, 124);
         lv_obj_set_user_data(b, (void *)(intptr_t)amounts[i]);
@@ -685,13 +685,13 @@ static void build_record(void)
     lv_obj_remove_flag(s_amount_row, LV_OBJ_FLAG_SCROLLABLE);
 
     big_button(p, "-10", step_clicked, (void *)(intptr_t)-10, 32, 236, 150, 124, false);
-    lv_obj_t *down = big_button(p, "-30", step_clicked, (void *)(intptr_t)-30, 198, 236, 170, 124, false);
-    lv_obj_t *up = big_button(p, "+30", step_clicked, (void *)(intptr_t)30, 752, 236, 170, 124, false);
+    lv_obj_t *down = big_button(p, "-40", step_clicked, (void *)(intptr_t)-CARE_SCOOP_ML, 198, 236, 170, 124, false);
+    lv_obj_t *up = big_button(p, "+40", step_clicked, (void *)(intptr_t)CARE_SCOOP_ML, 752, 236, 170, 124, false);
     big_button(p, "+10", step_clicked, (void *)(intptr_t)10, 938, 236, 150, 124, false);
     lv_obj_align(lv_obj_get_child(down, 0), LV_ALIGN_CENTER, 0, -18);
-    lv_obj_align(label(down, F.small, C_DIM, "브레짜"), LV_ALIGN_CENTER, 0, 30);
+    lv_obj_align(label(down, F.small, C_DIM, "1스푼"), LV_ALIGN_CENTER, 0, 30);
     lv_obj_align(lv_obj_get_child(up, 0), LV_ALIGN_CENTER, 0, -18);
-    lv_obj_align(label(up, F.small, C_DIM, "브레짜"), LV_ALIGN_CENTER, 0, 30);
+    lv_obj_align(label(up, F.small, C_DIM, "1스푼"), LV_ALIGN_CENTER, 0, 30);
     s_amount_label = label(p, F.big, C_STRONG, "");
     lv_obj_align(s_amount_label, LV_ALIGN_TOP_MID, 0, 226);
     s_machine_label = label(p, F.small, C_DIM, "");
@@ -1228,7 +1228,7 @@ static void swiped(lv_event_t *e)
  *   수유 200ml
  *   시각  [-10분] [-1분]  14:32  [+1분] [+10분]
  *   끝    [-10분] [-1분]  15:10  [+1분] [+10분]      (끝이 있는 기록만)
- *   양    [-10] [-30 브레짜] 200ml [+30 브레짜] [+10]  (수유·이유식)   /  [소변] [대변] [둘 다] (기저귀만)
+ *   양    [-10] [-40] 200ml [+40] [+10]  (수유·이유식)   /  [소변] [대변] [둘 다] (기저귀만)
  *   [닫기]            [지우기]            [저장]
  * 웹앱의 고치는 창(late-entry.js 의 openEdit)과 같은 서버 함수(care_update_event, care_cancel_event)를 쓴다. */
 
@@ -1252,12 +1252,12 @@ static void show_edit(void)
     lv_obj_set_y(s_edit_amount_row, s_edit.ended_at ? 316 : 200);
     lv_obj_set_y(s_edit_diaper_row, s_edit.ended_at ? 316 : 200);
     if (feed) {
-        int water = care_water_for(s_edit.ml);
+        int scoops = care_scoops_for(s_edit.ml);
         lv_label_set_text_fmt(s_edit_amount, "%dml", s_edit.ml);
-        if (water) {
-            snprintf(text, sizeof(text), "브레짜 %d", water);
+        if (scoops) {
+            snprintf(text, sizeof(text), "%d스푼", scoops);
         } else {
-            snprintf(text, sizeof(text), "브레짜 칸 아님");
+            snprintf(text, sizeof(text), "스푼 수 아님");
         }
         set_text(s_edit_machine, text);
     } else if (solid) {
@@ -1312,12 +1312,12 @@ static void edit_time_clicked(lv_event_t *e)
 static void edit_amount_clicked(lv_event_t *e)
 {
     int step = (int)(intptr_t)lv_event_get_user_data(e);
-    if (!strcmp(s_edit.kind, "solid")) {       /* 이유식은 브레짜 칸과 상관없이 그대로 더하고 뺀다 */
+    if (!strcmp(s_edit.kind, "solid")) {       /* 이유식은 스푼 수와 상관없이 그대로 더하고 뺀다 */
         s_edit.ml = care_clamp_solid(s_edit.ml + step);
         s_edit.value = s_edit.ml;
         s_edit.has_value = true;
     } else {
-        s_edit.ml = care_clamp_amount(step == 30 || step == -30 ? care_step_machine(s_edit.ml, step) : s_edit.ml + step);
+        s_edit.ml = care_clamp_amount(step == CARE_SCOOP_ML || step == -CARE_SCOOP_ML ? care_step_scoop(s_edit.ml, step) : s_edit.ml + step);
     }
     ui_sound(UI_SOUND_TAP);
     show_edit();
@@ -1390,8 +1390,8 @@ static void build_edit(void)
     lv_obj_remove_flag(s_edit_amount_row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_align(label(s_edit_amount_row, F.text, C_DIM, "양"), LV_ALIGN_LEFT_MID, 32, 0);
     big_button(s_edit_amount_row, "-10", edit_amount_clicked, (void *)(intptr_t)-10, 150, 0, 150, 104, false);
-    big_button(s_edit_amount_row, "-30", edit_amount_clicked, (void *)(intptr_t)-30, 316, 0, 170, 104, false);
-    big_button(s_edit_amount_row, "+30", edit_amount_clicked, (void *)(intptr_t)30, 752, 0, 170, 104, false);
+    big_button(s_edit_amount_row, "-40", edit_amount_clicked, (void *)(intptr_t)-CARE_SCOOP_ML, 316, 0, 170, 104, false);
+    big_button(s_edit_amount_row, "+40", edit_amount_clicked, (void *)(intptr_t)CARE_SCOOP_ML, 752, 0, 170, 104, false);
     big_button(s_edit_amount_row, "+10", edit_amount_clicked, (void *)(intptr_t)10, 938, 0, 150, 104, false);
     s_edit_amount = label(s_edit_amount_row, F.title, C_STRONG, "");
     lv_obj_align(s_edit_amount, LV_ALIGN_CENTER, 59, -18);

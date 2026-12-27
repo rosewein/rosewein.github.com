@@ -271,7 +271,7 @@ export function setupLateEntry(ctx, { openDayList }) {
   function detailControls() {
     if (!isBuiltinKind(draft.kind)) return otherControls();
     if (draft.kind === KIND.FEED) {
-      // 수유 창과 같은 줄: [-10] [-30 브레짜] 200ml 브레짜 180 [+30 브레짜] [+10]
+      // 수유 창과 같은 줄: [-10] [-40 1스푼] 200ml 5스푼 [+40 1스푼] [+10]
       const steps = amountSteppers({
         get: () => draft.amount,
         set: (ml) => { draft.amount = ml; render(); },

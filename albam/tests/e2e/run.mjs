@@ -135,40 +135,40 @@ async function demoFlow(browser, base) {
   const quick = () => page.$$eval('#amountRow button', (b) => b.map((x) => `${x.querySelector('.t24').textContent}/${x.querySelector('.machine').textContent}`).join());
   const chosen = async () => `${await text(page, '#stepRow .amount .t24')} ${await text(page, '#stepRow .amount .machine')}`;
   check((await curvedEdgeOffenders(page, '#feedSheet h2, #feedSheet button, #feedSheet .amount')).length === 0, '수유 창: 위·아래 곡면에 글·버튼 없음');
-  check(await quick() === '200/브레짜 180,230/브레짜 210,270/브레짜 240', '빠른 선택 처음 값: 브레짜 180·210·240 (200·230·270)');
-  check(await chosen() === '200ml 브레짜 180', '기본 선택은 마지막으로 먹인 양, 브레짜 물 양 같이');
+  check(await quick() === '200/5스푼,240/6스푼,280/7스푼', '빠른 선택 처음 값: 5·6·7스푼 (200·240·280)');
+  check(await chosen() === '200ml 5스푼', '기본 선택은 마지막으로 먹인 양, 스푼 수 같이');
 
-  // ± 버튼: 브레짜 한 칸(물 30ml) 단위, ±10 은 덜 먹었을 때
-  await page.click('#stepRow .machineBtn >> nth=1');   // +30 브레짜
-  check(await chosen() === '230ml 브레짜 210', '+30 브레짜 → 230ml');
+  // ± 버튼: 1스푼(40ml) 단위, ±10 은 덜 먹었을 때
+  await page.click('#stepRow .machineBtn >> nth=1');   // +40 1스푼
+  check(await chosen() === '240ml 6스푼', '+40 1스푼 → 240ml');
   await page.click('#stepRow .fineBtn >> nth=0');      // -10
-  check(await chosen() === '220ml 브레짜 칸 아님', '-10 하면 브레짜 칸이 아님을 표시');
-  await page.click('#stepRow .machineBtn >> nth=0');   // -30 브레짜 → 아래 칸에 맞춤
-  check(await chosen() === '200ml 브레짜 180', '-30 브레짜 는 아래쪽 칸(180)에 맞춤');
+  check(await chosen() === '230ml 스푼 수 아님', '-10 하면 스푼 수가 아님을 표시');
+  await page.click('#stepRow .machineBtn >> nth=0');   // -40 1스푼 → 아래 스푼에 맞춤
+  check(await chosen() === '200ml 5스푼', '-40 1스푼 은 아래쪽 스푼(5)에 맞춤');
 
-  // 수유량 설정: 셋째 칸 270 → 300(브레짜 270), 저장하면 수유 창으로 돌아와 새 양이 보임
+  // 수유량 설정: 셋째 칸 280 → 320(8스푼), 저장하면 수유 창으로 돌아와 새 양이 보임
   await page.click('#amountEditBtn');
   await page.waitForSelector('#amountSheet:not(.hidden)');
   const slots = () => page.$$eval('#amountSlots .amount .t24', (v) => v.map((x) => x.textContent).join());
-  check(await slots() === '200ml,230ml,270ml', '수유량 설정 창에 지금 양');
+  check(await slots() === '200ml,240ml,280ml', '수유량 설정 창에 지금 양');
   check((await curvedEdgeOffenders(page, '#amountSheet h2, #amountSheet button, #amountSheet .amount')).length === 0, '수유량 설정 창: 위·아래 곡면에 글·버튼 없음');
-  check((await page.$$eval('#amountSlots .fineBtn', (b) => b.length)) === 0, '수유량 설정은 브레짜 칸 단위로만');
-  await page.click('#amountSlots .slot:nth-child(3) .machineBtn >> nth=1');  // +30 브레짜
-  check(await slots() === '200ml,230ml,300ml', '+30 브레짜 → 300ml(브레짜 270)');
+  check((await page.$$eval('#amountSlots .fineBtn', (b) => b.length)) === 0, '수유량 설정은 스푼 단위로만');
+  await page.click('#amountSlots .slot:nth-child(3) .machineBtn >> nth=1');  // +40 1스푼
+  check(await slots() === '200ml,240ml,320ml', '+40 1스푼 → 320ml(8스푼)');
   await shot(page, 'feed-amounts');
   await page.click('#amountSave');
   await page.waitForSelector('#feedSheet:not(.hidden)');
-  check(await quick() === '200/브레짜 180,230/브레짜 210,300/브레짜 270', '저장하면 빠른 선택이 바뀜');
-  check(await chosen() === '200ml 브레짜 180', '돌아와도 고르던 양은 그대로');
+  check(await quick() === '200/5스푼,240/6스푼,320/8스푼', '저장하면 빠른 선택이 바뀜');
+  check(await chosen() === '200ml 5스푼', '돌아와도 고르던 양은 그대로');
   await page.click('#amountRow button:nth-child(2)');
-  check(await chosen() === '230ml 브레짜 210', '빠른 선택 230 누르면 브레짜 210');
+  check(await chosen() === '240ml 6스푼', '빠른 선택 240 누르면 6스푼');
   await shot(page, 'feed');
   await page.click('#feedSave');
   await page.waitForSelector('#undo:not(.hidden)');
-  check((await card('#feedBtn')).includes('230ml'), '230ml(브레짜 210) 로 저장');
+  check((await card('#feedBtn')).includes('240ml'), '240ml(6스푼) 로 저장');
   check(await page.getAttribute('#elapsed', 'aria-label') === '방금', '저장하면 상태 칸이 바로 바뀜(방금)');
   check(await page.isVisible('#micBtn'), '저장 알림 동안에도 마이크(호출어)는 보임');
-  check(await text(page, '#today') === '오늘 4회 · 800ml', '오늘 횟수 증가(예시 3회 + 1)');
+  check(await text(page, '#today') === '오늘 4회 · 810ml', '오늘 횟수 증가(예시 3회 + 1)');
   await shot(page, 'saved');
 
   await page.click('#undoMsg');
@@ -445,14 +445,14 @@ async function statsFlow(browser, base) {
   await page.waitForSelector('#lateSheet:not(.hidden)');
   check((await text(page, '#lateTitle')) === '기록 고치기 · 수유' && await page.isVisible('#lateDelete') && await page.isHidden('#recentBtn'), '고치기 창: 제목, [지우기]');
   check((await page.$$eval('#lateSheet .kinds [data-kind]', (b) => b.filter((x) => !x.classList.contains('hidden')).length)) === 1, '고칠 때는 종류를 못 바꿈');
-  await page.click("#lateDetail .machineBtn >> nth=1");   // +30 브레짜
+  await page.click("#lateDetail .machineBtn >> nth=1");   // +40 1스푼
   await shot(page, 'edit-feed');
   await page.click('#lateSave');
   await page.clock.runFor(800);
-  check((await text(page, '#notice')).startsWith('고쳤어요 · 수유 230ml'), `고친 결과 알림(${await text(page, '#notice')})`);
-  const edited = await page.evaluate(() => JSON.parse(localStorage.getItem('albam.demo.events')).filter((e) => e.kind === 'feed' && e.amount_ml === 230).length);
-  check(edited === 1, '서버(미리 보기) 기록이 230ml 로');
-  check((await page.$$eval('.tlRow:first-child .tlMl', (m) => m.map((x) => x.textContent))).includes('230'), '타임라인에도 230');
+  check((await text(page, '#notice')).startsWith('고쳤어요 · 수유 240ml'), `고친 결과 알림(${await text(page, '#notice')})`);
+  const edited = await page.evaluate(() => JSON.parse(localStorage.getItem('albam.demo.events')).filter((e) => e.kind === 'feed' && e.amount_ml === 240).length);
+  check(edited === 1, '서버(미리 보기) 기록이 240ml 로');
+  check((await page.$$eval('.tlRow:first-child .tlMl', (m) => m.map((x) => x.textContent))).includes('240'), '타임라인에도 240');
   // 지우기: 두 번 눌러야
   await page.click('.tlRow:first-child');
   await page.waitForSelector('#recentSheet:not(.hidden)');
@@ -767,7 +767,7 @@ async function supabaseFlow(browser, base) {
   await page.click('#feedSave');
   await page.waitForTimeout(400);
   check(fake.events.length === 1, '기록이 Supabase 로 감');
-  check(fake.events[0].amount_ml === 200, '기록이 없으면 빠른 선택 첫 값(200, 브레짜 180)으로');
+  check(fake.events[0].amount_ml === 200, '기록이 없으면 빠른 선택 첫 값(200, 5스푼)으로');
   check((await text(page, '#today')).startsWith('오늘 1회'), '요약 다시 받음');
   await page.click('#undoMsg');
 
@@ -799,10 +799,10 @@ async function supabaseFlow(browser, base) {
   // 오프라인에서 수유량 설정 바꾸기 → 쌓였다가 연결되면 보냄
   await page.click('#feedBtn');
   await page.click('#amountEditBtn');
-  for (let i = 0; i < 2; i += 1) await page.click('#amountSlots .slot:nth-child(3) .machineBtn >> nth=1');  // 브레짜 240 → 270 → 300
+  for (let i = 0; i < 2; i += 1) await page.click('#amountSlots .slot:nth-child(3) .machineBtn >> nth=1');  // 7스푼 → 8스푼(더는 안 올라감)
   await page.click('#amountSave');
   await page.waitForSelector('#feedSheet:not(.hidden)');
-  check((await page.$$eval('#amountRow .t24', (b) => b.map((x) => x.textContent).join())) === '200,230,330', '오프라인에서도 바꾼 양이 바로 보임');
+  check((await page.$$eval('#amountRow .t24', (b) => b.map((x) => x.textContent).join())) === '200,240,320', '오프라인에서도 바꾼 양이 바로 보임');
   check((await text(page, '#net')) === '대기 2건', '수유량 설정도 대기에 쌓임');
   await page.click('#feedSheet [data-close]');
 
@@ -810,7 +810,7 @@ async function supabaseFlow(browser, base) {
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForTimeout(800);
   check(fake.events.length === 2 && fake.events[1].kind === 'diaper', '다시 연결되면 보냄');
-  check(fake.feedAmounts.join() === '200,230,330', '쌓였던 수유량 설정도 Supabase 로 감');
+  check(fake.feedAmounts.join() === '200,240,320', '쌓였던 수유량 설정도 Supabase 로 감');
   check((await text(page, '#net')) === '', '"대기" 사라짐');
 
   await page.evaluate(() => {
@@ -1042,9 +1042,9 @@ async function phoneFlow(browser, base) {
   // 양 바꾸기: 이번 한 번만
   await page.click('#feedAmountBtn');
   await page.click('#feedSteps [data-step="machine"]');
-  check(await text(page, '#feedBtn') === '수유 230ml' && await text(page, '#feedMachine') === '브레짜 210', `양 바꾸기 +30 (${await text(page, '#feedBtn')} / ${await text(page, '#feedMachine')})`);
+  check(await text(page, '#feedBtn') === '수유 240ml' && await text(page, '#feedMachine') === '6스푼' && await text(page, '#feedSteps [data-step="machine"]') === '+40', `양 바꾸기 +40 (${await text(page, '#feedBtn')} / ${await text(page, '#feedMachine')})`);
   await page.click('#feedSteps [data-step="-10"]');
-  check(await text(page, '#feedBtn') === '수유 220ml' && await text(page, '#feedMachine') === '브레짜 칸 아님', '±10 은 브레짜 칸 아님');
+  check(await text(page, '#feedBtn') === '수유 230ml' && await text(page, '#feedMachine') === '스푼 수 아님', '±10 은 스푼 수 아님');
   check(await noOverflow(), '양 바꾸기 줄도 옆으로 안 넘침');
   await page.click('#feedAmountBtn');
   check(await text(page, '#feedBtn') === '수유 200ml', '양 바꾸기를 닫으면 원래 양');
@@ -1308,7 +1308,7 @@ async function phoneFlow(browser, base) {
   await page.click('#stockForm button[type=submit]');
   await page.waitForFunction(() => /5단계 \| 밤부 팬티40매›$/.test([...document.querySelectorAll('#stockDiaper .list > *')].map((x) => x.textContent).join(' | ')));
   check(await text(page, '#stockDiaper .head') === '240매 · 30일분', `새 품목이 합계에 (${await text(page, '#stockDiaper .head')})`);
-  // 분유: 통·스푼 무게를 넣으면 수유량을 통으로 바꿔 센다(미리 보기: 하루 900ml, 800g 통에 4.5g 스푼 → 한 통 5926ml)
+  // 분유: 통·스푼 무게를 넣으면 수유량을 통으로 바꿔 센다(미리 보기: 하루 900ml, 800g 통에 4.5g 스푼, 한 스푼 40ml → 한 통 7111ml)
   check(!(await page.$('#stockFormula')), '분유는 넣기 전에는 안 보임');
   await page.click('#stockAddFormula');
   check(await text(page, '#stockTitle') === '분유 넣기' && await page.isVisible('#stockFormulaFields') && await text(page, '#stockNowLabel') === '지금 있는 수(통)', '분유 넣기 창: 통·스푼 무게 칸');
@@ -1322,7 +1322,7 @@ async function phoneFlow(browser, base) {
   check((await small()).length === 0, `분유 창: 누르는 것은 44px 이상 ${(await small()).join(' ')}`);
   await page.click('#stockForm button[type=submit]');
   await page.waitForSelector('#stockFormula .rec.stock.using');
-  check(await text(page, '#stockFormula .head') === '1.5통 · 9일분' && /^하루 900ml\(지난 7일\)/.test(await text(page, '#stockFormula .sub')) && /^주문은 .*\(D-4\)$/.test(await text(page, '#stockFormula .order'))
+  check(await text(page, '#stockFormula .head') === '1.5통 · 11일분' && /^하루 900ml\(지난 7일\)/.test(await text(page, '#stockFormula .sub')) && /^주문은 .*\(D-6\)$/.test(await text(page, '#stockFormula .order'))
     && await text(page, '#stockFormula .list') === '2단계압타밀쓰는 중1.5통›' && await text(page, '#stockDiaper .head') === '240매 · 30일분', `분유 재고 (${await text(page, '#stockFormula')})`);
   await page.click('#stockFormula [aria-label="2단계 압타밀 고치기"]');
   check(await page.inputValue('#stockPack') === '800' && await page.inputValue('#stockScoop') === '4.5' && await text(page, '#stockQtyLabel') === '지금 있는 수(통)', '분유 고치기 창에 통·스푼 무게');

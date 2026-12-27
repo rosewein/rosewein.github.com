@@ -130,11 +130,11 @@ int main(void)
     care_build_view(&c, now, true, &v);
     same(v.words, "고마워요!"); assert(v.mood == MOOD_HAPPY && !v.urgent);
 
-    /* 분유 양: 브레짜 180 → 200ml, 210 → 230, 240 → 270, 270 → 300, 300 → 330 */
-    assert(care_water_for(200) == 180 && care_water_for(230) == 210 && care_water_for(270) == 240 && care_water_for(300) == 270 && care_water_for(330) == 300);
-    assert(care_water_for(220) == 0 && care_water_for(70) == 60 && care_water_for(30) == 0 && care_water_for(370) == 0);
-    assert(care_step_machine(200, +1) == 230 && care_step_machine(230, -1) == 200 && care_step_machine(330, +1) == 330 && care_step_machine(70, -1) == 70);
-    assert(care_step_machine(220, +1) == 230 && care_step_machine(220, -1) == 200);
+    /* 분유 양: 1스푼 = 40ml. 4스푼 → 160ml, 5 → 200, 6 → 240, 8 → 320 */
+    assert(care_scoops_for(160) == 4 && care_scoops_for(200) == 5 && care_scoops_for(240) == 6 && care_scoops_for(40) == 1 && care_scoops_for(320) == 8);
+    assert(care_scoops_for(230) == 0 && care_scoops_for(0) == 0 && care_scoops_for(360) == 0);
+    assert(care_step_scoop(200, +1) == 240 && care_step_scoop(240, -1) == 200 && care_step_scoop(320, +1) == 320 && care_step_scoop(40, -1) == 40);
+    assert(care_step_scoop(230, +1) == 240 && care_step_scoop(230, -1) == 200 && care_step_scoop(5, -1) == 40 && care_step_scoop(500, +1) == 320);
     assert(care_clamp_amount(0) == 5 && care_clamp_amount(900) == 500 && care_clamp_amount(210) == 210);
 
     /* 저장 뒤 알림 글 */

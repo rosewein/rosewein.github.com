@@ -2,7 +2,7 @@
 // ../config.js 는 빌드 없이 고칠 수 있게 일반 <script> 로 읽어 window.ALBAM_CONFIG 에 둔다.
 // Supabase 주소·키만은 기기에서 직접 넣을 수 있어서(로그인 화면) localStorage 값이 있으면 그것을 쓴다.
 
-import { APTAMIL, BREZZA } from './formula.js';
+import { ABSOLUTE, SCOOP } from './formula.js';
 
 const CONNECTION_KEY = 'albam.config';
 
@@ -21,9 +21,9 @@ const DEFAULTS = {
   feedPeriods: [{ from: 6, to: 18, label: '낮' }, { from: 18, to: 24, label: '저녁' }, { from: 0, to: 6, label: '새벽' }],
   diaperMinutes: 180,
   awakeMinutes: 120,
-  defaultAmounts: [200, 230, 270],
-  formula: APTAMIL,
-  machine: BREZZA,
+  defaultAmounts: [200, 240, 280],
+  formula: ABSOLUTE,
+  machine: SCOOP,
   dailyReloadHour: 4,
   statsDays: 7,
   upcomingNoticeDays: 2,
