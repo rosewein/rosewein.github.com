@@ -152,7 +152,8 @@ export function setupEntry(ctx) {
     $('#entryNumber').hidden = shape !== 'number';
     if (shape === 'number') {
       $('#entryValue').value = Number(value).toFixed(digits());
-      $('#entryValue').step = String(step());
+      // 칸에 손으로 넣을 때는 ± 단위보다 잘게도 된다(이유식 75g): 단위가 10이어도 1씩 받는다
+      $('#entryValue').step = String(Math.min(step(), 1));
       for (const b of dialog.querySelectorAll('[data-n]')) {
         const d = Number(b.dataset.n) * step();
         b.textContent = `${d > 0 ? '+' : '-'}${formatValue({ step: step() }, Math.abs(d))}`;
