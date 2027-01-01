@@ -170,7 +170,7 @@ export function createStatusView(ctx) {
     const now = ctx.now();
     // 일정이 이틀 안으로 다가오면 나이 대신 그 일정: 예방접종 내일 · 헥사심 3차 외 3
     const appt = ctx.upcoming?.next(now) ?? null;
-    // 이유식 식단표(src/solid-plan.js)에 오늘이 있으면 나이(또는 일정)와 번갈아 오늘 메뉴: 이유식 쌀죽 15 + 소고기 10, 애호박 5(새 재료는 주황)
+    // 이유식 식단표(src/solid-plan.js)에 오늘이 있으면 나이(또는 일정)와 번갈아 오늘 메뉴: 이유식 쌀죽 30 + 오트밀 + 소고기 10, 청경채·브로콜리·감자 15(새 재료는 주황)
     const plan = solidPlanFor(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
     const menu = !!plan && Math.floor(now.getTime() / SOLID_TURN_MS) % 2 === 1;
     const key = JSON.stringify([age ?? null, appt, menu ? plan.day : null]);

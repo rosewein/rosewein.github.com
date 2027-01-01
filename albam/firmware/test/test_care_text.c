@@ -210,23 +210,24 @@ int main(void)
     assert(!care_solid_menu(mktime(&md), &menu) && menu.count == 0);          /* 시작 전날 */
     md.tm_mday = 21; md.tm_hour = 0;
     assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1 && menu.part[0].fresh);
-    same(menu.part[0].text, "쌀죽 5~10");
+    same(menu.part[0].text, "쌀죽");
     md.tm_mday = 25; md.tm_hour = 23;
     assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2);
-    same(menu.part[0].text, "쌀죽 15 + 소고기 10, "); assert(!menu.part[0].fresh);
-    same(menu.part[1].text, "애호박 5"); assert(menu.part[1].fresh);
+    same(menu.part[0].text, "쌀죽 + 소고기, "); assert(!menu.part[0].fresh);
+    same(menu.part[1].text, "애호박"); assert(menu.part[1].fresh);
     md.tm_mday = 31;
-    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2); same(menu.part[1].text, "노른자 1/8개(약 2g)");
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2); same(menu.part[1].text, "감자");
     md = (struct tm){ .tm_year = 127, .tm_mon = 0, .tm_mday = 1, .tm_hour = 9, .tm_isdst = -1 };
-    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀오트밀(3:1) 30 + 소고기 10, 청경채 10");
-    md.tm_mday = 2;                                                            /* 새 재료 둘 */
-    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 4);
-    same(menu.part[1].text, "감자 5"); same(menu.part[2].text, ", "); same(menu.part[3].text, "단호박 5");
-    assert(menu.part[1].fresh && !menu.part[2].fresh && menu.part[3].fresh);
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀죽 + 오트밀 + 소고기, 청경채, 브로콜리, 감자");
+    md.tm_mday = 3;                                                            /* 묶은 채소 가운데 하나만 새 재료 */
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 3);
+    same(menu.part[1].text, "단호박"); same(menu.part[2].text, " 15"); assert(!menu.part[0].fresh && menu.part[1].fresh);
+    md.tm_mday = 18;                                                           /* 가장 긴 줄도 잘리지 않는다 */
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 2); same(menu.part[1].text, "흰살생선");
     md.tm_mday = 12;
-    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 3); same(menu.part[1].text, "땅콩버터 1~2g");
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 3); same(menu.part[1].text, "땅콩버터");
     md.tm_mday = 19;
-    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀오트밀(1:1) 30 + 밀가루 + 소고기 15, 계란 2작은술, 브로콜리 15");
+    assert(care_solid_menu(mktime(&md), &menu) && menu.count == 1); same(menu.part[0].text, "쌀죽 30 + 오트밀 + 밀가루 + 소고기 10, 브로콜리·양배추·감자 15, 계란");
     md.tm_mday = 20;
     assert(!care_solid_menu(mktime(&md), &menu));                             /* 끝난 다음 날 */
     md = (struct tm){ .tm_year = 127, .tm_mon = 11, .tm_mday = 25, .tm_hour = 9, .tm_isdst = -1 };

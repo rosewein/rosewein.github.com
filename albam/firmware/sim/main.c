@@ -253,9 +253,9 @@ int main(int argc, char **argv)
     run(1200);
     snprintf(name, sizeof(name), "%s/2-urgent-longest", out); save(name);
 
-    /* 2b. 이유식 메뉴가 뜨는 날(식단표 12/21~1/19): 같은 화면을 날짜만 밀어 본다. 가장 긴 메뉴는 1/11 */
+    /* 2b. 이유식 메뉴가 뜨는 날(식단표 12/21~1/19): 같은 화면을 날짜만 밀어 본다. 가장 긴 메뉴는 1/12·1/19 */
     static const struct { int year, mon, mday; const char *name; } DAYS[] = {
-        { 126, 11, 25, "25-menu-1225" }, { 127, 0, 2, "26-menu-0102-two-new" }, { 127, 0, 11, "27-menu-0111-longest" }, { 127, 0, 17, "28-menu-0117-widest-words" }, { 127, 0, 20, "29-menu-after" },
+        { 126, 11, 25, "25-menu-1225" }, { 127, 0, 3, "26-menu-0103-new" }, { 127, 0, 12, "27-menu-0112-longest" }, { 127, 0, 19, "28-menu-0119-widest-words" }, { 127, 0, 20, "29-menu-after" },
     };
     for (int i = 0; i < 5; i++) {
         if (i == 3) {
