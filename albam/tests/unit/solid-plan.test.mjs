@@ -12,14 +12,14 @@ test('30일: 12/21(월)에 시작해 1/19(화)에 끝나고, 해를 넘겨도 �
 
 test('새 재료는 하루 하나, 정한 순서대로', () => {
   const news = PLAN.filter((x) => x.isNew).map((x) => `${x.n} ${x.isNew}`);
-  assert.deepEqual(news, ['1 쌀', '3 소고기', '5 애호박', '7 청경채', '9 오트밀', '10 브로콜리', '11 감자', '14 단호박', '15 노른자', '17 밀가루',
-    '19 흰자', '21 당근', '23 땅콩', '25 닭고기', '27 시금치', '28 양배추', '29 흰살생선']);
+  assert.deepEqual(news, ['1 쌀', '3 소고기', '5 애호박', '7 청경채', '9 오트밀', '10 브로콜리', '11 감자', '14 단호박', '15 계란', '17 밀가루',
+    '21 당근', '23 땅콩', '25 닭고기', '27 시금치', '28 양배추', '29 흰살생선']);
 });
 
 test('새 재료 표시는 처음 먹는 날에만: 그 전에 나온 적이 없고, 처음 나오는 재료는 빠짐없이 표시된다', () => {
-  // '쌀죽 30' → 쌀 / '땅콩버터 1~2g' → 땅콩. 계란은 노른자·흰자를 따로 먹어 본 뒤라 새 재료가 아니다
+  // '쌀죽 30' → 쌀 / '땅콩버터 1~2g' → 땅콩
   const foods = (x) => [...x.base.split(' + '), ...x.toppings].map((t) => t.split(/[ (]/)[0])
-    .flatMap((t) => ({ 쌀죽: ['쌀'], 애호박죽: ['쌀', '애호박'], 땅콩버터: ['땅콩'], 계란: ['노른자', '흰자'] })[t] ?? [t]);
+    .flatMap((t) => ({ 쌀죽: ['쌀'], 애호박죽: ['쌀', '애호박'], 땅콩버터: ['땅콩'] })[t] ?? [t]);
   const seen = new Set();
   for (const x of PLAN) {
     assert.deepEqual(foods(x).filter((f) => !seen.has(f)), x.isNew ? [x.isNew] : [], x.day);
@@ -27,7 +27,7 @@ test('새 재료 표시는 처음 먹는 날에만: 그 전에 나온 적이 없
   }
 });
 
-test('1/2부터 합계는 칸의 양을 더한 것(몇 g 안 되는 가루·노른자·흰자는 어림)', () => {
+test('1/2부터 합계는 칸의 양을 더한 것(몇 g 안 되는 가루·계란은 어림)', () => {
   for (const x of PLAN.slice(12)) {
     const sum = [x.base.split(' + ')[0], ...x.toppings].reduce((n, t) => n + Number(/ (\d+)$/.exec(t)?.[1] ?? 0), 0);
     assert.ok(Math.abs(Number(x.total.replace('약 ', '')) - sum) <= 5, `${x.day} ${x.total} / ${sum}`);
@@ -42,7 +42,7 @@ test('펌웨어 식단표(care_text.c 의 SOLID_MENU)가 PLAN 과 같다', () =>
 });
 
 test('알레르기 식품을 처음 넣는 날은 모두 평일', () => {
-  for (const name of ['노른자', '밀가루', '흰자', '땅콩', '흰살생선']) {
+  for (const name of ['계란', '밀가루', '땅콩', '흰살생선']) {
     const [y, m, d] = PLAN.find((x) => x.isNew === name).day.split('-').map(Number);
     assert.ok(![0, 6].includes(new Date(y, m - 1, d).getDay()), name);
   }
@@ -67,7 +67,7 @@ test('실제 큐브 칸에 맞는다: 1/2는 쌀죽 30, 1/3부터 애호박죽 5
     assert.match(x.base, /^애호박죽 50 \+ /);
     assert.equal(x.toppings.filter((t) => / 15$/.test(t)).length, 2, x.day);
     const week = COOK.findLast((c) => c.day <= x.day);
-    const cubes = ['애호박죽 50', ...x.toppings].map((t) => t.split(' ')[0]).filter((t) => !['노른자', '흰자', '계란'].includes(t));
+    const cubes = ['애호박죽 50', ...x.toppings].map((t) => t.split(' ')[0]).filter((t) => t !== '계란');
     for (const c of cubes) { count[week.day] ??= {}; count[week.day][c] = (count[week.day][c] ?? 0) + 1; }
   }
   for (const c of COOK.slice(2)) assert.deepEqual(Object.fromEntries(c.cubes.map((t) => [t.split(' ')[0], Number(t.split(' ')[1])])), count[c.day], c.day);
@@ -93,7 +93,7 @@ test('한 줄 조각: 새 재료가 든 칸만 주황(acc)', () => {
   assert.deepEqual(solidPieces(solidPlanFor('2026-12-25')), [['쌀죽', ''], [' + ', ''], ['소고기', ''], [', ', ''], ['애호박', 'acc']]);
   const text = (x) => solidPieces(x).map(([t]) => t).join('');
   assert.equal(text(solidPlanFor('2027-01-02')), '쌀죽 30 + 오트밀 + 소고기 10, 청경채·브로콜리·감자 15');
-  assert.equal(text(solidPlanFor('2027-01-04')), '애호박죽 50 + 오트밀 + 소고기 10, 브로콜리·감자 15, 노른자');
+  assert.equal(text(solidPlanFor('2027-01-04')), '애호박죽 50 + 오트밀 + 소고기 10, 브로콜리·감자 15, 계란');
   // 거실 화면 칸에 들어가는 길이(한글 2, 그 밖 1). 더 길면 알밤 그림과 겹치고 보드에서는 잘린다
   for (const x of PLAN) assert.ok([...text(x)].reduce((n, ch) => n + (ch > '\u1100' ? 2 : 1), 0) <= 68, x.day);
   assert.deepEqual(acc('2026-12-21'), ['쌀죽']);
@@ -101,7 +101,7 @@ test('한 줄 조각: 새 재료가 든 칸만 주황(acc)', () => {
   assert.deepEqual(acc('2026-12-29'), ['오트밀']);
   assert.deepEqual(acc('2027-01-02'), []);
   assert.deepEqual(acc('2027-01-03'), ['단호박']);
-  assert.deepEqual(acc('2027-01-04'), ['노른자']);
+  assert.deepEqual(acc('2027-01-04'), ['계란']);
   assert.deepEqual(acc('2027-01-06'), ['밀가루']);
   assert.deepEqual(acc('2027-01-12'), ['땅콩버터']);
 });
