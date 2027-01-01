@@ -31,7 +31,7 @@ test('1/2부터 합계는 칸의 양을 더한 것(몇 g 안 되는 가루·노�
   for (const x of PLAN.slice(12)) {
     const sum = [x.base.split(' + ')[0], ...x.toppings].reduce((n, t) => n + Number(/ (\d+)$/.exec(t)?.[1] ?? 0), 0);
     assert.ok(Math.abs(Number(x.total.replace('약 ', '')) - sum) <= 5, `${x.day} ${x.total} / ${sum}`);
-    assert.ok(sum >= 75, x.day);
+    assert.ok(sum >= 85, x.day);
   }
 });
 
@@ -51,7 +51,7 @@ test('알레르기 식품을 처음 넣는 날은 모두 평일', () => {
 test('그날 메뉴 글', () => {
   assert.equal(solidMenuText(solidPlanFor('2026-12-21')), '쌀죽');
   assert.equal(solidMenuText(solidPlanFor('2026-12-25')), '쌀죽 + 소고기, 애호박');
-  assert.equal(solidMenuText(solidPlanFor('2027-01-12')), '애호박죽 50 + 오트밀 반티스푼 + 땅콩버터 1~2g + 소고기 10, 브로콜리 15');
+  assert.equal(solidMenuText(solidPlanFor('2027-01-12')), '애호박죽 50 + 오트밀 반티스푼 + 땅콩버터 1~2g + 소고기 10, 브로콜리 15, 청경채 15');
   assert.equal(solidPlanFor('2026-12-20'), null);
   assert.equal(solidPlanFor('2027-01-20'), null);
 });
@@ -65,7 +65,7 @@ test('실제 큐브 칸에 맞는다: 1/2는 쌀죽 30, 1/3부터 애호박죽 5
   assert.match(PLAN[12].base, /^쌀죽 30 \+ /);
   for (const x of PLAN.slice(13)) {
     assert.match(x.base, /^애호박죽 50 \+ /);
-    assert.equal(x.toppings.filter((t) => / 15$/.test(t)).length, 1, x.day);
+    assert.equal(x.toppings.filter((t) => / 15$/.test(t)).length, 2, x.day);
     const week = COOK.findLast((c) => c.day <= x.day);
     const cubes = ['애호박죽 50', ...x.toppings].map((t) => t.split(' ')[0]).filter((t) => !['노른자', '흰자', '계란'].includes(t));
     for (const c of cubes) { count[week.day] ??= {}; count[week.day][c] = (count[week.day][c] ?? 0) + 1; }
@@ -93,7 +93,7 @@ test('한 줄 조각: 새 재료가 든 칸만 주황(acc)', () => {
   assert.deepEqual(solidPieces(solidPlanFor('2026-12-25')), [['쌀죽', ''], [' + ', ''], ['소고기', ''], [', ', ''], ['애호박', 'acc']]);
   const text = (x) => solidPieces(x).map(([t]) => t).join('');
   assert.equal(text(solidPlanFor('2027-01-02')), '쌀죽 30 + 오트밀 + 소고기 10, 청경채·브로콜리·감자 15');
-  assert.equal(text(solidPlanFor('2027-01-04')), '애호박죽 50 + 오트밀 + 소고기 10, 브로콜리 15, 노른자');
+  assert.equal(text(solidPlanFor('2027-01-04')), '애호박죽 50 + 오트밀 + 소고기 10, 브로콜리·감자 15, 노른자');
   // 거실 화면 칸에 들어가는 길이(한글 2, 그 밖 1). 더 길면 알밤 그림과 겹치고 보드에서는 잘린다
   for (const x of PLAN) assert.ok([...text(x)].reduce((n, ch) => n + (ch > '\u1100' ? 2 : 1), 0) <= 68, x.day);
   assert.deepEqual(acc('2026-12-21'), ['쌀죽']);
