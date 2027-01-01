@@ -137,7 +137,7 @@ int care_clamp_solid(int ml);                  /* 5~500 */
 
 /* 이유식 식단표(웹앱 src/solid-plan.js 의 PLAN 과 같다: 2026-12-21 부터 30일). 식단이 바뀌면 두 곳을 같이 고친다.
  * 그날 메뉴를 조각으로 나눠 준다. 새 재료가 든 조각은 fresh(화면이 주황으로).
- *   12/25 → "쌀죽 15 + 소고기 10, " / "애호박 5"(fresh) */
+ *   12/25 → "쌀죽 + 소고기, " / "애호박"(fresh) */
 #define CARE_MENU_PARTS 8
 typedef struct {
     int count;
