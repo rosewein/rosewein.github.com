@@ -441,8 +441,9 @@ body:not(.dash) #viewPlan[data-show="solid"] #apptCol > :not(#solidSec) { displa
 #solidPlan { gap: 6px; }
 #solidPlan .menu { font-size: 18px; line-height: 1.35; }
 #solidPlan .new { color: var(--accent); font-weight: 600; font-size: 13px; }
+#solidPlan .pm { margin-top: 6px; }
 #solidPlan .cook { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
 #solidPlan .next { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 #solidPlan .nrow { display: flex; gap: 8px; align-items: baseline; }
-#solidPlan .nrow .hint { flex: 0 0 62px; }
+#solidPlan .nrow > .hint { flex: 0 0 62px; }
 #solidPlan .nrow .new { margin-left: auto; white-space: nowrap; }

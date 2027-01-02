@@ -141,6 +141,7 @@ int care_clamp_solid(int ml);                  /* 5~500 */
 #define CARE_MENU_PARTS 8
 typedef struct {
     int count;
+    int hour;       /* 두 끼인 날은 11 또는 15(13시부터), 한 끼인 날은 0 */
     struct { char text[128]; bool fresh; } part[CARE_MENU_PARTS];
 } care_menu_t;
 /* 식단표 밖의 날이면 false(count 0) */
