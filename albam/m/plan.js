@@ -582,10 +582,11 @@ export function setupPlan(ctx) {
     const rows = [];
     if (v.today) {
       const t = v.today;
-      $('#solidHead').textContent = `${t.n}일차 · 합계 ${t.total}ml`;
-      rows.push(line('hint', '오늘 메뉴'), line('val menu', solidMenuText(t)));
+      $('#solidHead').textContent = t.pm ? `${t.n}일차 · 11시 ${t.total} · 15시 ${t.pm.total}ml` : `${t.n}일차 · 합계 ${t.total}ml`;
+      rows.push(line('hint', t.pm ? '오늘 11시' : '오늘 메뉴'), line('val menu', solidMenuText(t)));
       if (t.isNew) rows.push(line('new', `새 재료 ${t.isNew}`));
       if (t.note) rows.push(line('hint', t.note));
+      if (t.pm) rows.push(line('hint pm', '오늘 15시'), line('val menu', solidMenuText(t.pm)));
     } else if (v.startsIn != null && v.next[0]) {
       $('#solidHead').textContent = '';
       rows.push(line('hint', '이유식 식단'), line('val menu', `${solidDayLabel(v.next[0].day)} 시작 · ${v.startsIn}일 남음`));
@@ -599,7 +600,9 @@ export function setupPlan(ctx) {
       const list = el('div', 'next');
       for (const x of v.next) {
         const r = el('div', 'nrow');
-        r.append(el('span', 'hint', solidDayLabel(x.day)), el('span', '', solidMenuText(x)));
+        const menu = el('span', '', solidMenuText(x));
+        if (x.pm) menu.append(el('div', 'hint', `15시 ${solidMenuText(x.pm)}`));
+        r.append(el('span', 'hint', solidDayLabel(x.day)), menu);
         if (x.isNew) r.append(el('span', 'new', `새 ${x.isNew}`));
         list.append(r);
       }

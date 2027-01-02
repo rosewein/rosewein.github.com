@@ -54,7 +54,7 @@ static ago_line_t s_bubble_ago;
 /* 말풍선 오른쪽 위의 오늘 이유식 메뉴: "이유식 " + 조각들(새 재료는 주황). 식단표 밖의 날에는 비운다 */
 static lv_obj_t *s_menu;
 static lv_span_t *s_menu_span[1 + CARE_MENU_PARTS];
-static int s_menu_day = -1;           /* 지금 띄운 메뉴의 날(tm_yday). 날이 바뀔 때만 다시 그린다 */
+static int s_menu_day = -1;           /* 지금 띄운 메뉴(tm_yday * 2 + 13시 넘음). 날이나 끼니가 바뀔 때만 다시 그린다 */
 static card_t s_feed, s_diaper, s_sleep, s_solid_card;
 static care_solid_t s_solid = { .ml = -1 };   /* 마지막 이유식, 오늘 합계 */
 static const char *volatile s_where = "home";
@@ -818,18 +818,19 @@ static void build_home(void)
     lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
 }
 
-/* 오늘 이유식 메뉴를 말풍선에 띄운다. 날이 바뀔 때만 조각을 다시 채운다 */
+/* 오늘 이유식 메뉴를 말풍선에 띄운다. 날이나 끼니(13시)가 바뀔 때만 조각을 다시 채운다 */
 static void update_menu(time_t now)
 {
     struct tm t;
     localtime_r(&now, &t);
-    if (!net_time_synced() || t.tm_yday == s_menu_day) {
+    int key = t.tm_yday * 2 + (t.tm_hour >= 13);
+    if (!net_time_synced() || key == s_menu_day) {
         return;
     }
-    s_menu_day = t.tm_yday;
+    s_menu_day = key;
     care_menu_t menu;
     bool has = care_solid_menu(now, &menu);
-    lv_span_set_text(s_menu_span[0], has ? "이유식  " : "");
+    lv_span_set_text(s_menu_span[0], !has ? "" : menu.hour == 11 ? "이유식 11시  " : menu.hour == 15 ? "이유식 15시  " : "이유식  ");
     for (int i = 0; i < CARE_MENU_PARTS; i++) {
         lv_span_t *span = s_menu_span[1 + i];
         bool on = has && i < menu.count;

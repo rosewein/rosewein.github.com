@@ -9,7 +9,7 @@
 import { $, el } from './dom.js';
 import { feedingNow, setRecordTypes, sleepingNow } from '../domain.js';
 import { agoParts, formatClock, formatClockOn, formatToday } from '../time.js';
-import { solidPlanFor, solidPieces } from '../solid-plan.js';
+import { solidPlanFor, solidPieces, solidMealAt } from '../solid-plan.js';
 
 /** 스프라이트 시트(sprites/albam.png)의 줄 순서. sprites.json 과 같다 */
 const MOOD_ROW = { normal: 0, hungry: 1, sleep: 2, happy: 3 };
@@ -170,14 +170,15 @@ export function createStatusView(ctx) {
     const now = ctx.now();
     // 일정이 이틀 안으로 다가오면 나이 대신 그 일정: 예방접종 내일 · 헥사심 3차 외 3
     const appt = ctx.upcoming?.next(now) ?? null;
-    // 이유식 식단표(src/solid-plan.js)에 오늘이 있으면 나이(또는 일정)와 번갈아 오늘 메뉴: 이유식 쌀죽 30 + 오트밀 + 소고기 10, 청경채·브로콜리·감자 15(새 재료는 주황)
+    // 이유식 식단표(src/solid-plan.js)에 오늘이 있으면 나이(또는 일정)와 번갈아 오늘 메뉴: 이유식 11시 애호박죽 + 오트밀 + 소고기, 단호박, 브로콜리(13시부터 15시 메뉴, 새 재료는 주황)
     const plan = solidPlanFor(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
     const menu = !!plan && Math.floor(now.getTime() / SOLID_TURN_MS) % 2 === 1;
-    const key = JSON.stringify([age ?? null, appt, menu ? plan.day : null]);
+    const key = JSON.stringify([age ?? null, appt, menu ? plan.day + solidMealAt(plan, now.getHours()).label : null]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     if (menu) {
-      box.replaceChildren('이유식 ', ...solidPieces(plan).map(([text, cls]) => el('span', { className: cls || 'val' }, text)));
+      const { label, meal } = solidMealAt(plan, now.getHours());
+      box.replaceChildren(`${label} `, ...solidPieces(meal).map(([text, cls]) => el('span', { className: cls || 'val' }, text)));
       return;
     }
     if (appt) {
